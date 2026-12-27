@@ -37,7 +37,7 @@ class _GenerateDialogState extends State<_GenerateDialog> {
   final _prompt = TextEditingController(text: _lastPrompt);
   bool _ready = true;
   bool _busy = false;
-  double? _download;
+  bool _downloading = false;
   String? _error;
 
   @override
@@ -66,22 +66,22 @@ class _GenerateDialogState extends State<_GenerateDialog> {
     final model = _model;
     setState(() {
       _busy = true;
+      _downloading = !_ready;
       _error = null;
     });
     try {
       if (!_ready) {
-        setState(() => _download = 0);
-        final ok = await model.download(
-          onProgress: (v) {
-            if (mounted) setState(() => _download = v);
-          },
-        );
+        final ok = await model.download();
+        // closed meanwhile: the model is there for the next time
+        if (!mounted) return;
         if (!ok) {
           _error = 'The download failed. Check the connection and try again.';
           return;
         }
-        _ready = true;
-        _download = null;
+        setState(() {
+          _ready = true;
+          _downloading = false;
+        });
       }
       final layer = await widget.controller.generateLayer(text, model: model);
       if (mounted) Navigator.pop(context, layer != null);
@@ -91,7 +91,7 @@ class _GenerateDialogState extends State<_GenerateDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _download = null;
+          _downloading = false;
         });
       }
     }
@@ -165,20 +165,31 @@ class _GenerateDialogState extends State<_GenerateDialog> {
           if (_busy) ...[
             const SizedBox(height: 12),
             ListenableBuilder(
-              listenable: widget.controller,
+              listenable: Listenable.merge([
+                widget.controller,
+                _model.downloadProgress,
+              ]),
               builder: (_, _) {
-                final v = _download ?? widget.controller.generateProgress;
-                return LinearProgressIndicator(
-                  value: v == null || v == 0 ? null : v,
+                final loaded = _model.downloadProgress.value;
+                final v = _downloading
+                    ? loaded
+                    : widget.controller.generateProgress ?? 0;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LinearProgressIndicator(value: v == 0 ? null : v),
+                    const SizedBox(height: 6),
+                    Text(
+                      _downloading
+                          ? 'Downloading ${(loaded * mb).round()} / $mb MB. '
+                                'You can close this window, the download '
+                                'goes on.'
+                          : 'Generating…',
+                      style: note,
+                    ),
+                  ],
                 );
               },
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _download == null
-                  ? 'Generating…'
-                  : 'Downloading ${(_download! * mb).round()} / $mb MB',
-              style: note,
             ),
           ],
           if (_error != null)
@@ -190,8 +201,10 @@ class _GenerateDialogState extends State<_GenerateDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          onPressed: _busy && !_downloading
+              ? null
+              : () => Navigator.pop(context),
+          child: Text(_downloading ? 'Close' : 'Cancel'),
         ),
         ListenableBuilder(
           listenable: _prompt,

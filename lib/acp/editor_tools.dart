@@ -535,7 +535,8 @@ class _EditorTools {
         'download': _bool(
           'Download the model if it is missing (fast: '
           '${GeneratorModel.fast.megabytes} MB, quality: '
-          '${GeneratorModel.quality.megabytes} MB). Ask the user first.',
+          '${GeneratorModel.quality.megabytes} MB). Ask the user first. It can '
+          'take several calls until the model is there.',
         ),
       },
       required: ['prompt'],
@@ -1145,7 +1146,21 @@ class _EditorTools {
           'then pass "download": true (${model.megabytes} MB).',
         );
       }
-      if (!await model.download()) {
+      // Longer than a client waits for an answer: it asks again.
+      final ok = await model
+          .download()
+          .then<bool?>((ok) => ok)
+          .timeout(const Duration(seconds: 40), onTimeout: () => null);
+      if (ok == null) {
+        return McpToolResult.json({
+          'status': 'downloading',
+          'percent': (model.downloadProgress.value * 100).round(),
+          'next':
+              'Nothing was generated yet. Call again with the same '
+              'arguments to wait on.',
+        });
+      }
+      if (!ok) {
         throw const McpToolError(
           'The download failed. Check the connection and try again.',
         );

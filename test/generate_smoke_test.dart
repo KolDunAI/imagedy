@@ -27,16 +27,7 @@ void main() {
         );
     final model = GeneratorModel.values.byName(env['GENERATE_MODEL'] ?? 'fast');
     final watch = Stopwatch()..start();
-    var shown = -1;
-    expect(
-      await model.download(
-        onProgress: (v) {
-          final tenth = (v * 10).floor();
-          if (tenth != shown) printOnFailure('download ${shown = tenth}0%');
-        },
-      ),
-      isTrue,
-    );
+    expect(await model.download(), isTrue);
     stdout.writeln('files ready after ${watch.elapsed}');
     watch.reset();
     final (w, h) = model.sizeFor(1024, 1024);

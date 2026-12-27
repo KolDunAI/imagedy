@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:image/image.dart' as img;
 import 'package:onnxruntime/onnxruntime.dart';
 
@@ -110,19 +111,34 @@ enum GeneratorModel {
     return true;
   }
 
-  /// Files that are already there are kept, so a second try goes on with the
-  /// missing ones.
-  Future<bool> download({void Function(double)? onProgress}) async {
+  static final _downloads = <GeneratorModel, Future<bool>>{};
+  static final _progress = {
+    for (final m in values) m: ValueNotifier<double>(0),
+  };
+
+  /// 0..1 while [download] runs.
+  ValueListenable<double> get downloadProgress => _progress[this]!;
+
+  bool get downloading => _downloads.containsKey(this);
+
+  /// Goes on in the background when the caller stops waiting; a second call
+  /// joins the one that runs. What is already there is kept, so another try
+  /// after a failure loads only the rest.
+  Future<bool> download() =>
+      _downloads[this] ??= _download((v) => _progress[this]!.value = v)
+          .whenComplete(() => _downloads.remove(this));
+
+  Future<bool> _download(void Function(double) onProgress) async {
     final total = _stores.fold(0, (sum, s) => sum + s.minBytes);
     var done = 0;
     for (final s in _stores) {
       final ok = await s.download(
-        onProgress: (v) => onProgress?.call((done + v * s.minBytes) / total),
+        onProgress: (v) => onProgress((done + v * s.minBytes) / total),
       );
       if (!ok) return false;
       done += s.minBytes;
     }
-    onProgress?.call(1);
+    onProgress(1);
     return true;
   }
 
