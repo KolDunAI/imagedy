@@ -63,21 +63,52 @@ Future<void> main(List<String> args) async {
   }
 }
 
+/// Loads [url] through `target.part`. A broken or stalled connection goes on
+/// from the same byte, also in the next run of this script; five attempts in a
+/// row without new data end the download.
 Future<void> _download(Uri url, File target, int bytes) async {
   final part = File('${target.path}.part');
-  final client = HttpClient();
+  var failures = 0;
+  while (true) {
+    final from = part.existsSync() ? part.lengthSync() : 0;
+    if (from == bytes) break;
+    if (from > bytes) {
+      part.deleteSync();
+      throw HttpException('got $from bytes, expected $bytes', uri: url);
+    }
+    try {
+      await _fetch(url, part, from);
+    } catch (e) {
+      final got = part.existsSync() ? part.lengthSync() : 0;
+      failures = got > from ? 0 : failures + 1;
+      if (failures >= 5) rethrow;
+      stdout.writeln('  interrupted at ${got ~/ 1000000} MB, going on');
+      await Future<void>.delayed(Duration(seconds: 1 + failures * 2));
+    }
+  }
+  if (target.existsSync()) target.deleteSync(); // an empty placeholder
+  part.renameSync(target.path);
+}
+
+Future<void> _fetch(Uri url, File part, int from) async {
+  const stall = Duration(seconds: 30);
+  final client = HttpClient()..connectionTimeout = stall;
+  IOSink? sink;
   try {
-    final response = await (await client.getUrl(url)).close();
-    if (response.statusCode != 200) {
+    final request = await client.getUrl(url);
+    if (from > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$from-');
+    final response = await request.close().timeout(stall);
+    final resumed = response.statusCode == HttpStatus.partialContent;
+    if (!resumed && response.statusCode != HttpStatus.ok) {
       throw HttpException('HTTP ${response.statusCode}', uri: url);
     }
-    await response.pipe(part.openWrite());
-    if (part.lengthSync() != bytes) {
-      throw HttpException('got ${part.lengthSync()} bytes, expected $bytes');
-    }
-    part.renameSync(target.path);
+    sink = part.openWrite(mode: resumed ? FileMode.append : FileMode.write);
+    await sink.addStream(response.timeout(stall));
   } finally {
+    // Windows cannot rename or delete a file that is still open.
+    try {
+      await sink?.close();
+    } catch (_) {}
     client.close(force: true);
-    if (part.existsSync()) part.deleteSync();
   }
 }
