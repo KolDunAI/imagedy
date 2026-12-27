@@ -126,7 +126,11 @@ enum GeneratorModel {
   /// after a failure loads only the rest.
   Future<bool> download() =>
       _downloads[this] ??= _download((v) => _progress[this]!.value = v)
-          .whenComplete(() => _downloads.remove(this));
+          .whenComplete(() {
+            // No arrow: remove() returns this very future, which would wait for
+            // itself.
+            _downloads.remove(this);
+          });
 
   Future<bool> _download(void Function(double) onProgress) async {
     final total = _stores.fold(0, (sum, s) => sum + s.minBytes);

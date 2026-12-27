@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:multiedy/ai/clip_tokenizer.dart';
@@ -102,5 +104,22 @@ void main() {
     expect(pixelAt(out, 20, 10), (r: 255, g: 0, b: 0, a: 255));
     expect(pixelAt(out, 5, 10).a, 0);
     expect(pixelAt(out, 20, 20).a, 0);
+  });
+
+  test('a failed download ends and can be tried again', () async {
+    TestWidgetsFlutterBinding.ensureInitialized(); // answers HTTP 400
+    final tmp = Directory.systemTemp.createTempSync('medy_gen');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => tmp.path,
+        );
+    for (var i = 0; i < 2; i++) {
+      final run = GeneratorModel.fast.download();
+      expect(GeneratorModel.fast.downloading, isTrue);
+      expect(await run.timeout(const Duration(seconds: 5)), isFalse);
+      expect(GeneratorModel.fast.downloading, isFalse);
+    }
   });
 }
