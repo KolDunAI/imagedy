@@ -212,23 +212,25 @@ Future<img.Image> _inIsolate(
   int width,
   int height,
   int steps,
-) => Isolate.run(() {
+) => Isolate.run(() async {
   final ids = ClipTokenizer.parse(
     File(files.vocab).readAsStringSync(),
     File(files.merges).readAsStringSync(),
   ).encode(prompt, pad: model.pad);
   final threads = (Platform.numberOfProcessors ~/ 2).clamp(2, 8);
 
-  T load<T>(String path, T Function(OrtSession) use) {
+  // The release has to be awaited: it is asynchronous, and the isolate would
+  // end before it, leaving gigabytes in memory.
+  Future<T> load<T>(String path, T Function(OrtSession) use) async {
     final session = openSession(path, threads: threads);
     try {
       return use(session);
     } finally {
-      session.release();
+      await session.release();
     }
   }
 
-  final text = load(
+  final text = await load(
     files.text,
     (s) => _run(
       s,
@@ -241,7 +243,7 @@ Future<img.Image> _inIsolate(
   );
   progress.send(0.15);
   final w = width ~/ 8, h = height ~/ 8;
-  final latent = load(files.unet, (s) {
+  final latent = await load(files.unet, (s) {
     progress.send(0.3);
     return denoise(
       noise(seed, 4 * w * h),
@@ -268,7 +270,7 @@ Future<img.Image> _inIsolate(
   for (var i = 0; i < latent.length; i++) {
     latent[i] /= model.latentScale;
   }
-  final pixels = load(
+  final pixels = await load(
     files.decoder,
     (s) => _run(
       s,
