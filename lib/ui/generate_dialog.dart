@@ -153,6 +153,14 @@ class _GenerateDialogState extends State<_GenerateDialog> {
                 : 'The picture goes on a new layer.',
             style: note,
           ),
+          if (_model == GeneratorModel.quality)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Needs about 9 GB of free memory and takes a minute or two.',
+                style: note,
+              ),
+            ),
           if (!_ready)
             Padding(
               padding: const EdgeInsets.only(top: 6),

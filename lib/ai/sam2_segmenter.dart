@@ -4,7 +4,7 @@ import 'dart:ui' show Offset;
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:image/image.dart' as img;
-import 'package:onnxruntime/onnxruntime.dart';
+import 'package:onnxruntime_v2/onnxruntime_v2.dart';
 
 import '../engine/selection.dart';
 import 'model_store.dart';

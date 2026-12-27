@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:image/image.dart' as img;
-import 'package:onnxruntime/onnxruntime.dart';
+import 'package:onnxruntime_v2/onnxruntime_v2.dart';
 
 import 'clip_tokenizer.dart';
 import 'model_store.dart';
@@ -33,7 +33,7 @@ enum GeneratorModel {
   ),
 
   /// SD-Turbo (Stability AI Community License): several steps, other shapes
-  /// than a square. Needs about 5 GB of free memory.
+  /// than a square. Needs about 9 GB of free memory.
   quality(
     label: 'Quality',
     repo:

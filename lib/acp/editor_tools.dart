@@ -526,7 +526,7 @@ class _EditorTools {
           'fitted into the canvas. For a new picture call new_document first. '
           'Write the prompt in English, the model knows no other language. '
           'fast: one step, 512x512. quality: SD-Turbo, follows the shape of '
-          'the area, for computers. Takes from seconds to a few minutes.',
+          'the area, for computers with about 9 GB of free memory. Takes from seconds to a few minutes.',
       properties: {
         'prompt': _str('What to show, in English'),
         'model': _enum([for (final m in GeneratorModel.values) m.name]),
