@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -88,5 +89,13 @@ void main() {
     });
     expect(await load(), isFalse);
     expect(ranges.length, 1);
+  });
+
+  test('an ASCII path becomes UTF-16, others are refused', () {
+    expect(
+      [...utf8.encode(widePath(r'C:\m')!), 0],
+      [0x43, 0, 0x3A, 0, 0x5C, 0, 0x6D, 0, 0, 0],
+    );
+    expect(widePath(r'C:\Модели\m'), isNull);
   });
 }

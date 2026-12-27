@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 import 'package:onnxruntime/onnxruntime.dart';
 import 'package:path_provider/path_provider.dart';
@@ -217,9 +217,20 @@ OrtSession openSession(String path, {bool basic = false, int threads = 4}) {
           ? GraphOptimizationLevel.ortEnableBasic
           : GraphOptimizationLevel.ortEnableAll,
     );
-  // ONNX Runtime wants a UTF-16 path on Windows, but the package passes
-  // UTF-8, so fromFile never finds the model there.
-  return Platform.isWindows
-      ? OrtSession.fromBuffer(File(path).readAsBytesSync(), options)
-      : OrtSession.fromFile(File(path), options);
+  if (!Platform.isWindows) return OrtSession.fromFile(File(path), options);
+  final wide = widePath(path);
+  return wide != null
+      ? OrtSession.fromFile(File(wide), options)
+      : OrtSession.fromBuffer(File(path).readAsBytesSync(), options);
+}
+
+/// ONNX Runtime wants a UTF-16 path on Windows, but the package passes the
+/// UTF-8 bytes of a string. For plain ASCII a zero after every character
+/// makes the two the same. Null for other paths: those models are read into
+/// memory instead, which needs twice their size on top while loading.
+@visibleForTesting
+String? widePath(String path) {
+  if (path.codeUnits.any((c) => c == 0 || c > 127)) return null;
+  // one more zero: together with the package's own it ends the string
+  return '${path.split('').map((c) => '$c\x00').join()}\x00';
 }
