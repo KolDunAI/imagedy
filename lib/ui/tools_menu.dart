@@ -70,6 +70,7 @@ class ToolsMenuBar extends StatelessWidget {
     this.onSelectionEdge,
     this.onSeparate,
     this.onReplaceBackground,
+    this.onGenerate,
   });
 
   final EditorController controller;
@@ -95,6 +96,9 @@ class ToolsMenuBar extends StatelessWidget {
 
   /// Open "Replace background…" for the active layer.
   final VoidCallback? onReplaceBackground;
+
+  /// Open "Generate picture…".
+  final VoidCallback? onGenerate;
 
   GlassMenuItem<VoidCallback> _tool(EditorController c, ToolType t) =>
       GlassMenuItem<VoidCallback>(
@@ -247,6 +251,13 @@ class ToolsMenuBar extends StatelessWidget {
                 !layer.locked &&
                 !c.filterBusy,
           ),
+        const GlassMenuItem.header('AI'),
+        GlassMenuItem(
+          value: () => onGenerate?.call(),
+          label: 'Generate picture…',
+          icon: Icons.auto_awesome,
+          enabled: !c.filterBusy && !c.fillBusy && !c.refineBusy,
+        ),
         const GlassMenuItem.header('Background'),
         GlassMenuItem(
           value: () => onReplaceBackground?.call(),

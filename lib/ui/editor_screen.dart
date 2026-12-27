@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/filters.dart';
 import 'background_dialog.dart';
+import 'generate_dialog.dart';
 import 'filter_dialog.dart';
 import '../acp/mcp_server.dart' show McpToolError;
 import '../control/app_control.dart';
@@ -30,7 +31,6 @@ import 'package:glass_ui/glass_ui.dart';
 import '../ai/edge_refiner.dart';
 import '../ai/lama_inpainter.dart';
 import '../ai/model_store.dart';
-import '../ai/stable_diffusion_inpainter.dart';
 import '../io/open_image.dart';
 import '../io/save_file.dart';
 
@@ -125,9 +125,8 @@ class _EditorScreenState extends State<EditorScreen> {
       kind == PointerDeviceKind.stylus ||
       kind == PointerDeviceKind.invertedStylus;
 
-  bool get _penDown => _pointerKinds.values.any(
-    (k) => _isPen(PointerDeviceKind.values[k]),
-  );
+  bool get _penDown =>
+      _pointerKinds.values.any((k) => _isPen(PointerDeviceKind.values[k]));
 
   /// The pen is on the screen or was just above it.
   bool get _penNear =>
@@ -415,6 +414,7 @@ class _EditorScreenState extends State<EditorScreen> {
             onSelectionEdge: _selectionEdge,
             onSeparate: _separate,
             onReplaceBackground: _replaceBackground,
+            onGenerate: _generate,
           ),
         ),
         // options of the tool / selection: own bar under the menu
@@ -610,11 +610,7 @@ class _EditorScreenState extends State<EditorScreen> {
       Icons.indeterminate_check_box_outlined,
       'Subtract from selection',
     ),
-    (
-      SelectionCombine.intersect,
-      Icons.join_inner,
-      'Intersect with selection',
-    ),
+    (SelectionCombine.intersect, Icons.join_inner, 'Intersect with selection'),
     (SelectionCombine.xor, Icons.join_full, 'Exclude overlap (XOR)'),
   ];
 
@@ -1216,6 +1212,17 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Future<void> _generate() async {
+    if (c.filterBusy || c.fillBusy || c.refineBusy) return;
+    final ok = await showGenerateDialog(context, c);
+    if (ok == null) return;
+    _snack(
+      ok
+          ? 'The picture is on a new layer'
+          : 'The canvas changed meanwhile, the picture was dropped',
+    );
+  }
+
   Future<void> _selectionEdge() async {
     final change = await showSelectionEdgeDialog(context);
     if (change != null) c.changeSelectionEdge(change.$1, change.$2);
@@ -1234,8 +1241,6 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     if (c.fillEngine == FillEngine.lama) {
       if (!await _ensureAiModel()) return;
-    } else if (c.fillEngine == FillEngine.stableDiffusion) {
-      if (!await _ensureSdModel()) return;
     }
     final t0 = DateTime.now();
     final ok = await c.aiFillSelection();
@@ -1244,74 +1249,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _snack('Filled with ${c.aiLastEngine} in ${s.toStringAsFixed(1)} s');
     } else if (c.fillNote != null) {
       _snack(c.fillNote!);
-    } else if (c.sdInitError != null) {
-      _snack(c.sdInitError!);
     }
-  }
-
-  /// Stable Diffusion 1.5 Inpainting is large (~2 GB split across components):
-  /// ask before the one-time download.
-  Future<bool> _ensureSdModel() async {
-    if (await StableDiffusionInpainter.allDownloaded()) return true;
-    if (!mounted) return false;
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (ctx) => GlassDialog(
-        title: const Text('Скачать генеративную модель?'),
-        content: const Text(
-          'Stable Diffusion 1.5 Inpainting генерирует новое содержимое '
-          'внутри выделения (глаз, небо и т. п.) вместо продолжения текстуры. '
-          'Компоненты модели (~2 ГБ) скачиваются один раз, затем работают '
-          'офлайн. На Android используйте квантованную ONNX-модель.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'cancel'),
-            child: const Text('Отмена'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'lama'),
-            child: const Text('LaMa'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, 'download'),
-            child: const Text('Скачать'),
-          ),
-        ],
-      ),
-    );
-    if (choice == 'cancel' || choice == null) return false;
-    if (choice == 'lama') {
-      c.setFillEngine(FillEngine.lama);
-      return await _ensureAiModel();
-    }
-    if (!mounted) return false;
-    final progress = ValueNotifier<double>(0);
-    final nav = Navigator.of(context);
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => GlassDialog(
-        title: const Text('Загрузка модели SD…'),
-        content: ValueListenableBuilder<double>(
-          valueListenable: progress,
-          builder: (_, v, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              LinearProgressIndicator(value: v > 0 ? v : null),
-              const SizedBox(height: 8),
-              Text('${(v * 100).round()}%'),
-            ],
-          ),
-        ),
-      ),
-    );
-    final ok = await StableDiffusionInpainter.download(
-      onProgress: (v) => progress.value = v,
-    );
-    nav.pop();
-    if (!ok) _snack('Download failed; using the built-in fill');
-    return true;
   }
 
   Future<void> _refineEdges() async {
@@ -2118,8 +2056,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _strokeLifted = lifted;
     final doc = _toDoc(_brushAt(e.localPosition));
     _cursorDoc = doc;
-    final penButton =
-        _isPen(e.kind) && e.buttons & kPrimaryStylusButton != 0;
+    final penButton = _isPen(e.kind) && e.buttons & kPrimaryStylusButton != 0;
     if (penButton && _insideDoc(doc)) {
       if (c.tool == ToolType.cloneStamp) {
         c.setStampSource(doc);
@@ -2281,10 +2218,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Where the brush is for a pointer at [local] (view coordinates).
   Offset _brushAt(Offset local) => _strokeLifted
-      ? local.translate(
-          0,
-          -math.max(56.0, c.brushSize / 2 * c.viewScale + 36),
-        )
+      ? local.translate(0, -math.max(56.0, c.brushSize / 2 * c.viewScale + 36))
       : local;
 
   /// 0..1; mouse and finger always paint with full strength (some systems
@@ -2402,10 +2336,7 @@ class _EditorScreenState extends State<EditorScreen> {
         final minStep = math.max(0.6, c.brushSize * 0.06 / c.viewScale);
         if ((doc - last).distance >= minStep) {
           _strokePoints = [..._strokePoints, doc];
-          _strokePressures = [
-            ..._strokePressures,
-            _pressureOf(e),
-          ];
+          _strokePressures = [..._strokePressures, _pressureOf(e)];
           _strokeWidths = [..._strokeWidths, _widthOf(e)];
           _bumpPreview();
         }
@@ -3442,15 +3373,13 @@ class _CanvasPainter extends CustomPainter {
     }
     canvas.drawImageRect(
       picture,
+      Rect.fromLTWH(0, 0, picture.width.toDouble(), picture.height.toDouble()),
       Rect.fromLTWH(
         0,
         0,
-        picture.width.toDouble(),
-        picture.height.toDouble(),
-      ),
-      Rect.fromLTWH(0, 0, docWidth.toDouble(), docHeight.toDouble()).shift(
-        delta,
-      ),
+        docWidth.toDouble(),
+        docHeight.toDouble(),
+      ).shift(delta),
       Paint()
         ..blendMode = ui.BlendMode.srcIn
         ..filterQuality = FilterQuality.medium,

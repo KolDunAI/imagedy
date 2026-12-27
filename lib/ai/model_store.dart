@@ -138,23 +138,27 @@ Future<OrtSession> openSessionInBackground(
   String path, {
   bool basic = false,
 }) async {
-  final address = await Isolate.run(() {
-    OrtEnv.instance.init();
-    final options = OrtSessionOptions()
-      ..setInterOpNumThreads(2)
-      ..setIntraOpNumThreads(4)
-      ..setSessionGraphOptimizationLevel(
-        basic
-            ? GraphOptimizationLevel.ortEnableBasic
-            : GraphOptimizationLevel.ortEnableAll,
-      );
-    // ONNX Runtime wants a UTF-16 path on Windows, but the package passes
-    // UTF-8, so fromFile never finds the model there.
-    final session = Platform.isWindows
-        ? OrtSession.fromBuffer(File(path).readAsBytesSync(), options)
-        : OrtSession.fromFile(File(path), options);
-    return session.address;
-  });
+  final address = await Isolate.run(
+    () => openSession(path, basic: basic).address,
+  );
   OrtEnv.instance.init();
   return OrtSession.fromAddress(address);
+}
+
+/// Opens a model file and blocks meanwhile, for use inside an isolate.
+OrtSession openSession(String path, {bool basic = false, int threads = 4}) {
+  OrtEnv.instance.init();
+  final options = OrtSessionOptions()
+    ..setInterOpNumThreads(2)
+    ..setIntraOpNumThreads(threads)
+    ..setSessionGraphOptimizationLevel(
+      basic
+          ? GraphOptimizationLevel.ortEnableBasic
+          : GraphOptimizationLevel.ortEnableAll,
+    );
+  // ONNX Runtime wants a UTF-16 path on Windows, but the package passes
+  // UTF-8, so fromFile never finds the model there.
+  return Platform.isWindows
+      ? OrtSession.fromBuffer(File(path).readAsBytesSync(), options)
+      : OrtSession.fromFile(File(path), options);
 }

@@ -96,6 +96,17 @@ void main() {
       await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
       await _settle(tester);
       expect(find.byKey(const ValueKey('backgroundPreview')), findsNothing);
+      await menu(tester, 'Image', 'Generate picture…');
+      expect(find.byKey(const ValueKey('generate.prompt')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('generate.prompt')),
+        'a red fox',
+      );
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('generate.prompt')), findsNothing);
     });
   }
 }

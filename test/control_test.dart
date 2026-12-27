@@ -312,6 +312,25 @@ void main() {
     });
     expect(shape['selection']['width'], 40);
 
+    // a generated picture lands in the selection (40×40 at 30,30)
+    expect(
+      await client.error('generate_image', {'prompt': 'a fox'}),
+      contains('"download": true'),
+    );
+    d.generateOverride = (prompt, w, h) async {
+      final blue = img.Image(width: w, height: h, numChannels: 4);
+      return img.fill(blue, color: img.ColorRgba8(0, 0, 200, 255));
+    };
+    expect(await client.error('generate_image'), contains('prompt'));
+    final made = await client.call('generate_image', {'prompt': 'a fox'});
+    expect(made['layer']['name'], 'a fox');
+    expect(d.activeLayerId, made['layer']['id']);
+    final withFox = compositeDocument(d.doc);
+    expect(pixelAt(withFox, 50, 50), (r: 0, g: 0, b: 200, a: 255));
+    expect(pixelAt(withFox, 5, 5), (r: 0, g: 200, b: 0, a: 255));
+    d.undo();
+    expect(d.doc.layerById(made['layer']['id'] as String), isNull);
+
     await client.call('modify_selection', {'action': 'none'});
     expect(await client.error('ai_fill'), contains('Nothing is selected'));
     expect(await client.error('paint', {'points': []}), contains('size'));

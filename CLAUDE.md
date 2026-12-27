@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 191 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 198 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -181,6 +181,7 @@ Key invariants:
 - **Filters** (`lib/engine/filters.dart`, Image menu): blur, denoise, sharpen in an isolate; blur is weighted by the selection, so an object leaves no halo.
 - **Replace background** (`lib/engine/background.dart`, `lib/ui/background_dialog.dart`, Image menu): `subjectAlpha` (selection, else mask, else transparency) becomes the mask of a new "Subject" layer over "New background", plus a clipped "Match light" adjustment; the original stays hidden below. `_cleanEdges` removes the old background colour from semi-transparent pixels.
 - **Refine edges** (`lib/ai/edge_refiner.dart`, `lib/engine/matte.dart`): ViTMatte in two rounds: the whole edge reduced to `maxSide`, then full resolution windows on a narrower trimap; `limitByColor` removes background seen between strands. Bounded by `maxTiles` and `budget`.
+- **Generate picture** (`lib/ai/image_generator.dart`, `lib/ui/generate_dialog.dart`, Image menu, MCP tool `generate_image`): text to image on the device, on a new layer, inside the selection if there is one. `fast` = SDXS-512 (0.94 GB, one step, 512×512), `quality` = SD-Turbo (2.5 GB, 4 steps, computers only). Downloaded on request from pinned Hugging Face revisions; prompts in English. The networks are loaded and released one after another inside one isolate. Real run: `test/generate_smoke_test.dart` with `GENERATE_DIR` set.
 - **Retouching** (`lib/engine/retouch.dart`): frequency separation (Image menu) makes a group Tone + Texture (Linear Light, clipped) that reproduces the original to one level; clone stamp (`ToolType.cloneStamp`, `commitCloneStroke`) shows the copied pixels inside the brush and works exactly at the touch point; floating above the finger is an opt-in switch (`BrushPrefs.aboveFinger`, off by default: the user took it for a bug). Also over MCP: `frequency_separation`, `clone_stamp`.
 - **Pen** (`editor_screen.dart` pointer handlers, `BrushPrefs`): pressure and tilt only from a stylus (mouse and finger = full strength), pen button = sample / pick colour, other end = eraser, touches next to a pen that is down are ignored.
 - **No keyboard needed:** every action must have a touch path; do not mention shortcuts in labels.

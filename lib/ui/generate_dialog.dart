@@ -1,0 +1,206 @@
+import 'dart:io';
+
+import 'package:glass_ui/glass_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../ai/image_generator.dart';
+import '../state/editor_controller.dart';
+
+/// "Generate picture": prompt, model with its one-time download, progress.
+/// True when the layer was added, false when the canvas changed meanwhile,
+/// null when closed.
+Future<bool?> showGenerateDialog(BuildContext context, EditorController c) =>
+    showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _GenerateDialog(controller: c),
+    );
+
+class _GenerateDialog extends StatefulWidget {
+  const _GenerateDialog({required this.controller});
+  final EditorController controller;
+
+  @override
+  State<_GenerateDialog> createState() => _GenerateDialogState();
+}
+
+class _GenerateDialogState extends State<_GenerateDialog> {
+  /// The larger model does not fit into the memory of a phone.
+  static final _models = Platform.isAndroid || Platform.isIOS
+      ? const [GeneratorModel.fast]
+      : GeneratorModel.values;
+
+  /// Kept for the next try.
+  static String _lastPrompt = '';
+  static GeneratorModel _model = GeneratorModel.fast;
+
+  final _prompt = TextEditingController(text: _lastPrompt);
+  bool _ready = true;
+  bool _busy = false;
+  double? _download;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  @override
+  void dispose() {
+    _prompt.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    final model = _model;
+    final ready =
+        widget.controller.generateOverride != null || await model.downloaded();
+    if (mounted && model == _model) setState(() => _ready = ready);
+  }
+
+  Future<void> _run() async {
+    final text = _prompt.text.trim();
+    if (text.isEmpty || _busy) return;
+    _lastPrompt = text;
+    final model = _model;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (!_ready) {
+        setState(() => _download = 0);
+        final ok = await model.download(
+          onProgress: (v) {
+            if (mounted) setState(() => _download = v);
+          },
+        );
+        if (!ok) {
+          _error = 'The download failed. Check the connection and try again.';
+          return;
+        }
+        _ready = true;
+        _download = null;
+      }
+      final layer = await widget.controller.generateLayer(text, model: model);
+      if (mounted) Navigator.pop(context, layer != null);
+    } catch (e) {
+      _error = 'The model failed: $e';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _download = null;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassScope.paletteOf(context);
+    final note = TextStyle(fontSize: 12.5, color: p.textMuted);
+    final mb = _model.megabytes;
+    return GlassDialog(
+      title: const Text('Generate picture'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('generate.prompt'),
+            controller: _prompt,
+            enabled: !_busy,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'What to show, in English',
+              hintText: 'a red fox in a snowy forest, photo',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          if (_models.length > 1) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final m in _models)
+                  GlassButton(
+                    key: ValueKey('generate.${m.name}'),
+                    icon: m == GeneratorModel.fast
+                        ? Icons.bolt
+                        : Icons.auto_awesome,
+                    label: m.label,
+                    tooltip: m.label,
+                    small: true,
+                    active: m == _model,
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            setState(() => _model = m);
+                            _check();
+                          },
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            widget.controller.hasSelection
+                ? 'The picture goes into the selection, on a new layer.'
+                : 'The picture goes on a new layer.',
+            style: note,
+          ),
+          if (!_ready)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'The model is downloaded once, $mb MB, and then works '
+                'offline.',
+                style: note,
+              ),
+            ),
+          if (_busy) ...[
+            const SizedBox(height: 12),
+            ListenableBuilder(
+              listenable: widget.controller,
+              builder: (_, _) {
+                final v = _download ?? widget.controller.generateProgress;
+                return LinearProgressIndicator(
+                  value: v == null || v == 0 ? null : v,
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _download == null
+                  ? 'Generating…'
+                  : 'Downloading ${(_download! * mb).round()} / $mb MB',
+              style: note,
+            ),
+          ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!, style: note),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ListenableBuilder(
+          listenable: _prompt,
+          builder: (_, _) => FilledButton(
+            onPressed: _busy || _prompt.text.trim().isEmpty ? null : _run,
+            child: Text(_ready ? 'Generate' : 'Download and generate'),
+          ),
+        ),
+      ],
+    );
+  }
+}
