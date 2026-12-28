@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 204 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 196 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
