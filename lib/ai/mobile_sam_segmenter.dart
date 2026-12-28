@@ -31,6 +31,11 @@ class MobileSamSegmenter {
   OrtSession? _encoder;
   OrtSession? _decoder;
   bool _initializing = false;
+
+  /// Sessions dropped by [dispose] while a selection was using them: released
+  /// when it ends (releasing a running session crashes the app).
+  final List<OrtSession> _retired = [];
+  int _running = 0;
   String? initError;
   bool get ready => _encoder != null && _decoder != null;
 
@@ -155,6 +160,7 @@ class MobileSamSegmenter {
     if (!ready) {
       if (!await init()) return null;
     }
+    _running++;
     try {
       final embedding = await _embed(src);
       final longest = math.max(src.width, src.height);
@@ -230,6 +236,14 @@ class MobileSamSegmenter {
       return mask;
     } catch (_) {
       return null;
+    } finally {
+      _running--;
+      if (_running == 0) {
+        for (final s in _retired) {
+          s.release();
+        }
+        _retired.clear();
+      }
     }
   }
 
@@ -268,8 +282,13 @@ class MobileSamSegmenter {
   }
 
   void dispose() {
-    _encoder?.release();
-    _decoder?.release();
+    for (final s in [?_encoder, ?_decoder]) {
+      if (_running > 0) {
+        _retired.add(s);
+      } else {
+        s.release();
+      }
+    }
     _encoder = null;
     _decoder = null;
     _cachedEmbedding = null;
