@@ -112,6 +112,7 @@ class GlassCard extends StatelessWidget {
     this.radius = Dims.cardRadius,
     this.padding = const EdgeInsets.all(16),
     this.solid = false,
+    this.clear = false,
     this.glow = false,
     this.tint,
     this.blur = true,
@@ -123,6 +124,10 @@ class GlassCard extends StatelessWidget {
 
   /// «Solid»-стекло 90 % для диалогов и шторок операций.
   final bool solid;
+
+  /// Прозрачное стекло для панелей поверх изображения: оно просвечивает
+  /// сквозь слабую заливку и лёгкое размытие. Важнее [solid].
+  final bool clear;
   final bool glow;
   final Color? tint;
   final bool blur;
@@ -132,14 +137,14 @@ class GlassCard extends StatelessWidget {
     final p = GlassScope.paletteOf(context);
     final light = GlassScope.lightOf(context);
     final br = BorderRadius.circular(radius);
-    final fill = tint != null
-        ? Color.alphaBlend(
-            tint!.withValues(alpha: 0.10),
-            solid ? p.solidFill : p.glassFill,
-          )
+    final base = clear
+        ? p.solidFill.withValues(alpha: Dims.clearFill)
         : solid
         ? p.solidFill
         : p.glassFill;
+    final fill = tint != null
+        ? Color.alphaBlend(tint!.withValues(alpha: 0.10), base)
+        : base;
 
     if (light) {
       // Лёгкий режим: сплошная тонированная подложка ≈ 85 %, без размытия,
@@ -206,13 +211,15 @@ class GlassCard extends StatelessWidget {
         Positioned.fill(
           child: GlassBackdrop(
             borderRadius: br,
-            sigma: solid
+            sigma: clear
+                ? Dims.blurClear
+                : solid
                 ? Dims.blurSolid
                 : p.isOverlay
                 ? Dims.blurOverlay
                 : Dims.blurCard,
             enabled: blur,
-            liquid: !solid,
+            liquid: clear || !solid,
             child: fillLayer,
           ),
         ),

@@ -7,6 +7,7 @@ import '../state/editor_controller.dart';
 import 'package:glass_ui/glass_ui.dart';
 
 import 'controls.dart';
+import 'solo.dart';
 
 /// The layer styles, one tab each.
 enum LayerStyleTab {
@@ -46,22 +47,13 @@ Future<void> showLayerStyleDialog(
   BuildContext context,
   EditorController c,
   PhotoLayer layer,
-) {
-  return showDialog<void>(
-    context: context,
-    builder: (ctx) => GlassDialog(
-      title: Text('Layer style · ${layer.name}'),
-      maxWidth: 520,
-      content: LayerStyleEditor(controller: c, layer: layer),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Done'),
-        ),
-      ],
-    ),
-  );
-}
+) => showLiveSettingsDialog(
+  context,
+  c,
+  title: 'Layer style · ${layer.name}',
+  maxWidth: 520,
+  content: LayerStyleEditor(controller: c, layer: layer),
+);
 
 /// Tabs (one per style, enabled ones highlighted) + the selected style's
 /// settings.
@@ -176,6 +168,7 @@ class _LayerStyleEditorState extends State<LayerStyleEditor> {
     value: value.clamp(min, max),
     min: min,
     max: max,
+    editable: true,
     format: (v) => '${v.round()}$suffix',
     onChanged: (v) => _changed(() => set(v)),
   );
