@@ -54,6 +54,7 @@ class EditorScreen extends StatefulWidget {
     required this.onCycleTheme,
     required this.themeModeLabel,
     this.initialDocument,
+    this.projectId = '',
     this.onSave,
     this.onClose,
   });
@@ -63,6 +64,9 @@ class EditorScreen extends StatefulWidget {
 
   /// Document to edit (null = the demo picture).
   final PhotoDocument? initialDocument;
+
+  /// Folder name of the project: the agent's conversations belong to it.
+  final String projectId;
 
   /// Save the project (autosave: leaving, app going to background).
   final Future<void> Function(PhotoDocument doc)? onSave;
@@ -209,6 +213,7 @@ class _EditorScreenState extends State<EditorScreen> {
     c.addListener(_onControllerChanged);
     _session = EditorSession(
       controller: c,
+      projectId: widget.projectId,
       save: widget.onSave == null ? null : _autosave,
       close: widget.onClose == null ? null : _closeForAgent,
     );
@@ -473,8 +478,8 @@ class _EditorScreenState extends State<EditorScreen> {
             bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
             width: narrow ? null : 380,
             height: narrow ? full.height * 0.5 : null,
-            child: AgentPanel(
-              agent: AppControl.instance.agent,
+            child: EditorAgentPanel(
+              chat: AppControl.instance.agent,
               onClose: () => setState(() => _agentOpen = false),
             ),
           ),
@@ -2696,7 +2701,10 @@ class _EditorScreenState extends State<EditorScreen> {
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     final inTextField =
-        FocusManager.instance.primaryFocus?.context?.widget is EditableText;
+        FocusManager.instance.primaryFocus?.context
+            // the focus sits on a widget inside the text field
+            ?.findAncestorStateOfType<EditableTextState>() !=
+        null;
     // Пробел — временная панорама холста в любом инструменте.
     if (event.logicalKey == LogicalKeyboardKey.space && !inTextField) {
       _spaceHeld = event is KeyDownEvent;

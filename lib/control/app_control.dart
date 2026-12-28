@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:agent_client_protocol_chat/agent_client_protocol_chat.dart'
+    show canRunLocalAgents;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../acp/agent_controller.dart';
+import '../acp/agent_chat.dart';
 import '../acp/editor_tools.dart';
 import '../acp/mcp_server.dart';
 import '../io/open_image.dart';
@@ -23,9 +25,17 @@ $editorInstructions''';
 
 /// The editor that is on the screen.
 class EditorSession {
-  EditorSession({required this.controller, this.save, this.close});
+  EditorSession({
+    required this.controller,
+    this.projectId = '',
+    this.save,
+    this.close,
+  });
 
   final EditorController controller;
+
+  /// Folder name of the project, the same at every opening.
+  final String projectId;
 
   /// Saves the project; null when the editor has no project behind it.
   final Future<void> Function()? save;
@@ -85,21 +95,48 @@ class AppControl extends ChangeNotifier {
     extraTools: _appTools,
   )..onCall = _onCall;
 
-  AgentController? _agent;
+  Future<AgentChat>? _agent;
 
-  /// The ACP chat inside the app. Its agent gets the editor's tools only:
-  /// they run without a question, so none of them may touch files.
-  AgentController get agent => _agent ??= AgentController(
-    toolServer: buildEditorToolServer(() => _editor?.controller),
-    canvasPng: () async {
-      final c = _editor?.controller;
-      if (c == null) throw StateError('No picture is open');
-      return _encode(compositeDocument(c.doc), null);
-    },
-  );
+  /// The chat inside the app. Its agent gets the editor's tools only: they
+  /// run without a question, so none of them may touch files.
+  Future<AgentChat> get agent => _agent ??= _openAgent();
 
-  /// Android drops the connection while the app is in the background.
-  Future<void> resumeAgent() async => _agent?.reconnectIfDropped();
+  /// Every widget test has its own clock: the chat of another one is stuck.
+  @visibleForTesting
+  void forgetAgent() => _agent = null;
+
+  Future<AgentChat> _openAgent() async {
+    final own = {for (final t in _appTools) t.name};
+    final chat = await AgentChat.open(
+      server: server,
+      tools: server.tools.values.where((t) => !own.contains(t.name)),
+      canvasPng: () async {
+        final c = _editor?.controller;
+        if (c == null) throw StateError('No picture is open');
+        return _encode(compositeDocument(c.doc), null);
+      },
+      describe: () => jsonEncode(_status()),
+    );
+    await _followProject(chat);
+    return chat;
+  }
+
+  /// Every project has its own conversations.
+  Future<void> _followProject(AgentChat chat) async {
+    final editor = _editor;
+    if (editor == null) return;
+    await chat.system.openProject(
+      editor.projectId,
+      title: editor.controller.doc.title,
+    );
+  }
+
+  /// Lets phones in through this computer when the user has turned that on.
+  Future<void> restoreAgent() async {
+    if (canRunLocalAgents) await agent;
+  }
+
+  Future<void> resumeAgent() async => (await _agent)?.resume();
 
   void _onCall(McpTool tool) {
     lastAction = tool.title;
@@ -117,6 +154,7 @@ class AppControl extends ChangeNotifier {
 
   void attachEditor(EditorSession editor) {
     _editor = editor;
+    _agent?.then(_followProject).ignore();
     _editorOpened?.complete();
     _editorOpened = null;
   }

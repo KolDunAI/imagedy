@@ -28,6 +28,7 @@ Future<void> main(List<String> args) async {
   await BrushPrefs.instance.load();
   // --control: let an agent in for this run without changing the setting.
   await AppControl.instance.restore(force: args.contains('--control'));
+  AppControl.instance.restoreAgent().ignore();
   runApp(const MultiedyApp());
 }
 
@@ -195,6 +196,7 @@ class _HomeState extends State<_Home> {
           onCycleTheme: widget.onCycleTheme,
           themeModeLabel: widget.themeModeLabel,
           initialDocument: doc,
+          projectId: dir.split(RegExp(r'[\\/]')).last,
           onSave: (d) => _library.save(dir, d),
           onClose: () => Navigator.of(ctx).pop(),
         ),

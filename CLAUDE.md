@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 204 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 196 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -177,7 +177,7 @@ Key invariants:
 
 - **Control from outside:** `lib/control/app_control.dart` serves an MCP server on `127.0.0.1:8917` (off by default; robot button in the header, or start with `--control`). It needs the key in `control.json`, written while it runs: Windows `%APPDATA%\\com.multiedy\\multiedy\\`, Android `/sdcard/Android/data/com.multiedy.multiedy/files/`. App tools (open_image, open_project, save_project, export_image…) plus the editor tools from `lib/acp/editor_tools.dart`, which go through `EditorController` like the buttons.
 - **Terminal client:** `dart run tool/multiedy_ctl.dart tools | call <tool> @args.json | run steps.json`, `--adb [serial]` for the phone. Never print or commit the key.
-- **ACP client** (`lib/acp/`, chat in `lib/ui/agent_panel.dart`): starts an agent over stdio on a computer; a phone connects by WebSocket to `dart run tool/acp_bridge.dart -- <agent command>`. The agent gets the editor tools only, no file or terminal access.
+- **Chat with an agent** (`lib/acp/agent_chat.dart`, `lib/ui/agent_panel.dart`): our package [agent_client_protocol_chat](https://github.com/KolDunAI/flutter-agent-client_protocol_chat), shared with other apps, pinned in `pubspec.lock` (`flutter pub upgrade agent_client_protocol_chat` takes its newest `main`). ACP agents on this computer, models by API key, a phone through the computer (its bridge, switched on in the agent settings), history per project. Fix chat and protocol bugs there, not here. Its texts are Russian. Only the editor tools are given to the agent and they run without a question; they share the call queue with outside control. The agent may also read and write its own folder (`<app support>/agent/<project>`), other files and commands ask the user. The package's own outside control is not used: `lib/control` also works on Android.
 - **Filters** (`lib/engine/filters.dart`, Image menu): blur, denoise, sharpen in an isolate; blur is weighted by the selection, so an object leaves no halo.
 - **Replace background** (`lib/engine/background.dart`, `lib/ui/background_dialog.dart`, Image menu): `subjectAlpha` (selection, else mask, else transparency) becomes the mask of a new "Subject" layer over "New background", plus a clipped "Match light" adjustment; the original stays hidden below. `_cleanEdges` removes the old background colour from semi-transparent pixels.
 - **Refine edges** (`lib/ai/edge_refiner.dart`, `lib/engine/matte.dart`): ViTMatte in two rounds: the whole edge reduced to `maxSide`, then full resolution windows on a narrower trimap; `limitByColor` removes background seen between strands. Bounded by `maxTiles` and `budget`.

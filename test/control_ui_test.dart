@@ -1,8 +1,12 @@
-import 'dart:ui' show Size;
+import 'dart:ui' show Offset, Size;
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glass_ui/glass_ui.dart' show EditableName, GlassDialog;
 import 'package:material_ui/material_ui.dart'
     show FilledButton, Scrollable, Switch, TextButton, TextField, ValueKey;
+import 'package:multiedy/control/app_control.dart';
 import 'package:multiedy/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +22,7 @@ void main() {
 
     Future<void> boot(WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({});
+      AppControl.instance.forgetAgent();
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -56,10 +61,43 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('openAgentChat')));
       await _settle(tester);
       expect(find.byKey(const ValueKey('agentPanel')), findsOneWidget);
+      // the settings of the chat are read from disk
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await _settle(tester);
+      expect(find.text('По ключу API'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byKey(const ValueKey('agent.close')));
+      for (final tip in ['История разговоров', 'Настройки агента']) {
+        await tester.tap(find.byTooltip(tip));
+        await _settle(tester);
+        expect(find.byType(GlassDialog), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tapAt(const Offset(4, 4));
+        await _settle(tester);
+        expect(find.byType(GlassDialog), findsNothing);
+      }
+      await tester.tap(find.byTooltip('Закрыть панель'));
       await _settle(tester);
       expect(find.byKey(const ValueKey('agentPanel')), findsNothing);
+    });
+
+    testWidgets('$label: letters typed in a field are no tool keys', (
+      tester,
+    ) async {
+      await boot(tester);
+      final title = find.byType(EditableName);
+      await tester.tap(title, buttons: kSecondaryButton);
+      await _settle(tester);
+      final field = find.descendant(
+        of: title,
+        matching: find.byType(TextField),
+      );
+      expect(field, findsOneWidget);
+      await tester.tap(field);
+      await _settle(tester);
+      // E is the eraser: the editor must leave it to the text field
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.keyE), isFalse);
     });
 
     testWidgets('$label: filters, canvas size, selection edge by touch', (
