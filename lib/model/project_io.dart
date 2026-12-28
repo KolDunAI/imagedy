@@ -222,6 +222,13 @@ _Pending _collect(PhotoDocument doc, img.Image thumb) {
     'locked': l.locked,
     if (l.mask != null) 'mask': put(l.mask!),
     'maskEnabled': l.maskEnabled,
+    if (!l.maskLinked) 'maskLinked': false,
+    if (l.maskExtent != null) ...{
+      'maskExtent': put(l.maskExtent!),
+      'maskExtentX': l.maskExtentX,
+      'maskExtentY': l.maskExtentY,
+      'maskOutside': l.maskOutside,
+    },
     'maskDensity': l.maskDensity,
     if (l.children != null) 'children': [for (final c in l.children!) layer(c)],
     if (l.adjustment != null) 'adjustment': _adjToJson(l.adjustment!),
@@ -293,7 +300,7 @@ Future<PhotoDocument> loadProject(String dir) async {
   // decode all PNGs in the background
   final names = <String>{};
   void scan(Map<String, dynamic> l) {
-    for (final k in ['image', 'extent', 'mask']) {
+    for (final k in ['image', 'extent', 'mask', 'maskExtent']) {
       final v = l[k];
       if (v is String) names.add(v);
     }
@@ -361,6 +368,7 @@ Future<PhotoDocument> loadProject(String dir) async {
       locked: _b(l['locked'], false),
       mask: image(l['mask']),
       maskEnabled: _b(l['maskEnabled'], true),
+      maskLinked: _b(l['maskLinked'], true),
       maskDensity: _d(l['maskDensity'], 1),
       children: l['children'] == null
           ? (kind == LayerKind.group ? [] : null)
@@ -381,6 +389,14 @@ Future<PhotoDocument> loadProject(String dir) async {
         ..extent = ext
         ..extentX = _i(l['extentX'], 0)
         ..extentY = _i(l['extentY'], 0);
+    }
+    final maskExt = image(l['maskExtent']);
+    if (maskExt != null && out.mask != null) {
+      out
+        ..maskExtent = maskExt
+        ..maskExtentX = _i(l['maskExtentX'], 0)
+        ..maskExtentY = _i(l['maskExtentY'], 0)
+        ..maskOutside = _i(l['maskOutside'], 255);
     }
     if (out.hasPixels && (out.image.width != w || out.image.height != h)) {
       out.image = img.Image(width: w, height: h, numChannels: 4);

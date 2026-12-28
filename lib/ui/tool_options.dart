@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/paint_ops.dart';
 import '../engine/selection.dart';
+import '../engine/transform_ops.dart' show TransformMode;
+import '../model/document.dart' show LayerKind;
 import '../state/brush_prefs.dart';
 import '../state/editor_controller.dart';
 
 import 'package:glass_ui/glass_ui.dart';
 
 import 'controls.dart';
+import 'tools_menu.dart' show transformModes;
 
 /// Contextual options for the active tool, plus foreground colour and
 /// selection actions. Shown in the right panel (wide) or bottom sheet
@@ -714,78 +717,109 @@ class ToolOptionsPanel extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Drag inside the frame to move pixels (selection or whole '
-              'layer), corners to scale, top handle to rotate. '
-              'Space+drag pans the canvas.',
+              'Drag to move the selected pixels or the whole layer. To scale, '
+              'rotate or distort it, use the Transform tool.',
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Perspective',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: p.textMuted,
-              ),
-            ),
-            const SizedBox(height: 4),
-            GlassSegmented<bool>(
-              value: c.perspectiveEnabled,
-              onChanged: (v) => c.setPerspectiveEnabled(v),
+            ..._maskLink(p),
+          ],
+        );
+      case ToolType.transform:
+        final mode = c.transformMode;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GlassSegmented<TransformMode>(
+              value: mode,
+              onChanged: c.setTransformMode,
               items: [
-                (
-                  value: false,
-                  icon: Icons.crop_free,
-                  label: 'Off',
-                  showLabel: true,
-                ),
-                (
-                  value: true,
-                  icon: Icons.change_history,
-                  label: 'On',
-                  showLabel: true,
-                ),
+                for (final (value, icon, label) in transformModes)
+                  (value: value, icon: icon, label: label, showLabel: true),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
-              c.perspectiveEnabled
-                  ? 'Corner handles warp freely (perspective).'
-                  : 'Corners scale the frame; enable Perspective to warp freely.',
-              style: TextStyle(fontSize: 11, color: p.textMuted),
+              c.transformActive
+                  ? switch (mode) {
+                      TransformMode.free =>
+                        'Corners and sides scale, the round handle rotates.',
+                      TransformMode.distort =>
+                        'Every corner moves on its own, a side slants.',
+                      TransformMode.perspective =>
+                        'Two corners move towards or away from each other.',
+                    }
+                  : c.transformRefusal ?? 'Nothing to transform here',
+              style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
-            if (c.transformActive) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: GlassButton(
-                      icon: Icons.check,
-                      tooltip: 'Apply transform',
-                      label: 'Apply',
-                      small: true,
-                      expand: true,
-                      primary: true,
-                      onPressed: () => c.commitTransform(),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: GlassButton(
-                      icon: Icons.close,
-                      tooltip: 'Cancel transform',
-                      label: 'Cancel',
-                      small: true,
-                      expand: true,
-                      onPressed: () => c.cancelTransform(),
-                    ),
-                  ),
-                ],
+            if (mode == TransformMode.free)
+              _switch(
+                p,
+                'Keep proportions',
+                c.transformKeepRatio,
+                c.setTransformKeepRatio,
+                key: 'opt.keepRatio',
+              ),
+            _switch(
+              p,
+              'Snap to edges',
+              c.moveSnap,
+              c.setMoveSnap,
+              key: 'opt.moveSnap',
+            ),
+            _switch(
+              p,
+              'AI fill of the hole left behind',
+              c.fillVoidsAfterTransform,
+              c.setFillVoidsAfterTransform,
+              key: 'opt.fillVoids',
+            ),
+            ..._maskLink(p),
+            if (c.activeLayer?.kind == LayerKind.text) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Rotating or distorting turns text into pixels.',
+                style: TextStyle(fontSize: 12, color: p.textMuted),
               ),
             ],
           ],
         );
     }
+  }
+
+  /// Mask of the active layer: moves with the image or on its own.
+  List<Widget> _maskLink(GlassPalette p) {
+    final layer = c.activeLayer;
+    if (layer == null || layer.mask == null || !layer.hasPixels) {
+      return const [];
+    }
+    return [
+      _switch(
+        p,
+        'Mask moves with the image',
+        layer.maskLinked,
+        (v) => c.setMaskLinked(layer, v),
+        key: 'opt.maskLinked',
+      ),
+      if (!layer.maskLinked)
+        GlassSegmented<EditTarget>(
+          value: c.isEditingMask ? EditTarget.mask : EditTarget.pixels,
+          onChanged: c.setEditTarget,
+          items: const [
+            (
+              value: EditTarget.pixels,
+              icon: Icons.image_outlined,
+              label: 'Image',
+              showLabel: true,
+            ),
+            (
+              value: EditTarget.mask,
+              icon: Icons.gradient,
+              label: 'Mask',
+              showLabel: true,
+            ),
+          ],
+        ),
+    ];
   }
 
   Widget _selectionOptions(

@@ -10,6 +10,7 @@ import '../engine/effects.dart';
 import '../engine/paint_ops.dart' show pixelAt, setPx;
 import '../engine/selection.dart';
 import '../engine/compositor.dart';
+import '../engine/transform_ops.dart' show GrayPlane;
 
 export '../engine/compositor.dart' show compositeDocument, compositeBelow;
 
@@ -59,8 +60,9 @@ class PhotoLayer {
     this.blend = BlendMode.normal,
     this.visible = true,
     this.locked = false,
-    this.mask,
+    this._mask,
     this.maskEnabled = true,
+    this.maskLinked = true,
     this.maskDensity = 1.0,
     this.children,
     this.adjustment,
@@ -111,8 +113,25 @@ class PhotoLayer {
   /// Layer mask: full-canvas grayscale (white = visible, black = hidden).
   /// Null = no mask. Works for every layer kind (adjustment masks limit
   /// where the correction applies, group masks hide the whole group).
-  img.Image? mask;
+  img.Image? get mask => _mask;
+  img.Image? _mask;
+  set mask(img.Image? v) {
+    _mask = v;
+    maskExtent = null;
+  }
+
   bool maskEnabled = true;
+
+  /// The mask is moved and transformed together with the pixels.
+  bool maskLinked = true;
+
+  /// The mask including its parts outside the canvas (like [extent]), so a
+  /// layer moved past the edge and back keeps its cut-out. Past this buffer
+  /// the mask is [maskOutside]. Null = nothing off-canvas.
+  img.Image? maskExtent;
+  int maskExtentX = 0;
+  int maskExtentY = 0;
+  int maskOutside = 255;
 
   /// Photoshop mask density 0..1: at 0 the mask has no effect.
   double maskDensity = 1.0;
@@ -172,6 +191,7 @@ class PhotoLayer {
       locked: locked,
       mask: mask == null ? null : img.Image.from(mask!),
       maskEnabled: maskEnabled,
+      maskLinked: maskLinked,
       maskDensity: maskDensity,
       children: children?.map((l) => l.cloneDeep()).toList(),
       adjustment: adjustment?.clone(),
@@ -186,7 +206,86 @@ class PhotoLayer {
         ..extentX = extentX
         ..extentY = extentY;
     }
+    if (maskExtent != null) {
+      copy
+        ..maskExtent = img.Image.from(maskExtent!)
+        ..maskExtentX = maskExtentX
+        ..maskExtentY = maskExtentY
+        ..maskOutside = maskOutside;
+    }
     return copy;
+  }
+
+  /// The whole mask, its off-canvas parts included. Without such parts the
+  /// value past the edge is what most of the mask's border has.
+  GrayPlane? fullMask() {
+    final m = mask;
+    if (m == null) return null;
+    final w = m.width, h = m.height;
+    Uint8List grey(img.Image im) {
+      final b = rgbaBytes(im);
+      final out = Uint8List(im.width * im.height);
+      for (var i = 0, j = 0; i < out.length; i++, j += 4) {
+        out[i] = (b[j] + b[j + 1] + b[j + 2]) ~/ 3;
+      }
+      return out;
+    }
+
+    final px = grey(m);
+    final ext = maskExtent;
+    if (ext != null) {
+      final full = GrayPlane(
+        grey(ext),
+        maskExtentX,
+        maskExtentY,
+        ext.width,
+        ext.height,
+        maskOutside,
+      );
+      for (var y = 0; y < h; y++) {
+        final at = (y - maskExtentY) * ext.width - maskExtentX;
+        full.px.setRange(at, at + w, px, y * w);
+      }
+      return full;
+    }
+    var light = 0;
+    for (var x = 0; x < w; x++) {
+      light += (px[x] >> 7) + (px[(h - 1) * w + x] >> 7);
+    }
+    for (var y = 0; y < h; y++) {
+      light += (px[y * w] >> 7) + (px[y * w + w - 1] >> 7);
+    }
+    return GrayPlane(px, 0, 0, w, h, light >= w + h ? 255 : 0);
+  }
+
+  /// Set the mask from [full]; what is outside the canvas is kept.
+  void setFullMask(GrayPlane full, int docW, int docH) {
+    img.Image image(GrayPlane g) {
+      final b = Uint8List(g.px.length * 4);
+      for (var i = 0, j = 0; i < g.px.length; i++, j += 4) {
+        b[j] = b[j + 1] = b[j + 2] = g.px[i];
+        b[j + 3] = 255;
+      }
+      return imageFromRgba(g.w, g.h, b);
+    }
+
+    mask = image(full.window(0, 0, docW, docH));
+    maskOutside = full.outside;
+    final canvas = Rect.fromLTWH(0, 0, docW.toDouble(), docH.toDouble());
+    final all = (full.bounds ?? canvas).expandToInclude(canvas);
+    if (all != canvas) {
+      maskExtentX = all.left.toInt();
+      maskExtentY = all.top.toInt();
+      maskExtent = image(
+        full.window(
+          maskExtentX,
+          maskExtentY,
+          all.width.toInt(),
+          all.height.toInt(),
+        ),
+      );
+    }
+    version++;
   }
 
   /// All pixels of the layer (canvas + off-canvas) and the document
@@ -345,20 +444,28 @@ PhotoDocument cropDocument(
       // groups / adjustments keep their 1×1 placeholder
       l.version++;
     }
-    final m = l.mask;
+    final m = l.fullMask();
     if (m != null) {
-      final nm = img.Image(width: w, height: h, numChannels: 4);
-      img.fill(nm, color: img.ColorRgba8(255, 255, 255, 255));
-      final cut = cropWindow(m, 0, 0, x, y, w, h);
-      // copy the old mask where it existed
-      final x0 = math.max(0, -x), y0 = math.max(0, -y);
-      final x1 = math.min(w, doc.width - x), y1 = math.min(h, doc.height - y);
-      for (var yy = y0; yy < y1; yy++) {
-        for (var xx = x0; xx < x1; xx++) {
-          nm.setPixel(xx, yy, cut.getPixel(xx, yy));
+      // everything known about the mask, in the new coordinates
+      final ux = math.min(0, m.x - x), uy = math.min(0, m.y - y);
+      final uw = math.max(w, m.x - x + m.w) - ux;
+      final uh = math.max(h, m.y - y + m.h) - uy;
+      final all = GrayPlane.filled(ux, uy, uw, uh, m.outside);
+      for (var yy = 0; yy < uh; yy++) {
+        for (var xx = 0; xx < uw; xx++) {
+          final mx = xx + ux + x - m.x, my = yy + uy + y - m.y;
+          if (mx >= 0 && my >= 0 && mx < m.w && my < m.h) {
+            all.px[yy * uw + xx] = m.px[my * m.w + mx];
+          } else if (xx + ux >= 0 &&
+              yy + uy >= 0 &&
+              xx + ux < w &&
+              yy + uy < h) {
+            all.px[yy * uw + xx] = 255; // new canvas area
+          }
         }
       }
-      l.mask = nm;
+      l.setFullMask(all, w, h);
+      if (deletePixels) l.maskExtent = null;
     }
   }
   return PhotoDocument(

@@ -226,6 +226,16 @@ void main() {
     await client.call('transform', {'dx': 40, 'dy': 40});
     expect(pixelAt(c.activeLayer!.image, 60, 50).r, 255);
     expect(pixelAt(c.activeLayer!.image, 20, 10).a, 0);
+    await client.call('transform', {
+      'corners': [
+        [10, 10],
+        [30, 10],
+        [40, 30],
+        [0, 30],
+      ],
+    });
+    expect(pixelAt(c.activeLayer!.image, 20, 20).r, 255);
+    expect(pixelAt(c.activeLayer!.image, 5, 12).a, 0);
 
     await client.call('select_shape', {
       'shape': 'ellipse',
