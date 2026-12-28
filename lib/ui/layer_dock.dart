@@ -18,6 +18,7 @@ import 'package:glass_ui/glass_ui.dart';
 import 'adjustment_panel.dart';
 import 'controls.dart';
 import 'layer_style_dialog.dart';
+import 'solo.dart';
 
 /// Layers as a dock on the right edge (same behaviour as the tools dock):
 /// every layer is a rounded thumbnail with the image's aspect ratio. The
@@ -32,15 +33,35 @@ class LayerDock extends StatefulWidget {
     required this.controller,
     this.pointer,
     this.onEditTextLayer,
+    this.grow = 236,
+    this.showLabels = false,
+    this.endPadding = 14,
+    this.onAddPinned,
   });
 
   final EditorController controller;
   final ValueListenable<Offset?>? pointer;
   final void Function(PhotoLayer layer)? onEditTextLayer;
 
-  /// Collapsed column width and extra width when stretched.
+  /// Collapsed column width.
   static const double base = 48;
-  static const double grow = 236;
+
+  /// Extra width of a stretched (open) layer.
+  final double grow;
+
+  /// Names next to the icons of the "add layer" options.
+  final bool showLabels;
+
+  /// Free space below the last layer at the end of the scroll.
+  final double endPadding;
+
+  /// The "add layer" options were pinned open / closed.
+  final ValueChanged<bool>? onAddPinned;
+
+  /// [grow] for a window: wide enough for long names and a precise opacity
+  /// slider, but always inside the screen.
+  static double growFor(double window) =>
+      (window - base - 48).clamp(160.0, 372.0);
 
   @override
   State<LayerDock> createState() => LayerDockState();
@@ -258,7 +279,7 @@ class LayerDockState extends State<LayerDock> {
     final p = GlassScope.paletteOf(context);
     final active = c.isLayerSelected(l.id);
     final s = _thumbSize;
-    final w = LayerDock.base + LayerDock.grow * t;
+    final w = LayerDock.base + widget.grow * t;
     final h = s.height + 8;
     final showName = w >= 120;
     final showMask = l.mask != null && w >= 100;
@@ -334,8 +355,11 @@ class LayerDockState extends State<LayerDock> {
     final bg = Color.lerp(
       Colors.transparent,
       active
-          ? Color.alphaBlend(p.accent.withValues(alpha: 0.18), p.solidFill)
-          : p.solidFill.withValues(alpha: 0.92),
+          ? Color.alphaBlend(
+              p.accent.withValues(alpha: 0.18),
+              p.solidFill,
+            ).withValues(alpha: 0.6)
+          : p.solidFill.withValues(alpha: 0.6),
       (t * 2).clamp(0.0, 1.0),
     )!;
     final tile = Semantics(
@@ -443,8 +467,8 @@ class LayerDockState extends State<LayerDock> {
       child: GlassCard(
         key: const ValueKey('layerControls'),
         radius: 18,
-        solid: true,
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+        clear: true,
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -463,6 +487,8 @@ class LayerDockState extends State<LayerDock> {
               ),
             LabeledSlider(
               label: 'Opacity',
+              stacked: true,
+              editable: true,
               value: l.opacity * 100,
               min: 0,
               max: 100,
@@ -630,6 +656,8 @@ class LayerDockState extends State<LayerDock> {
             if (l.mask != null)
               LabeledSlider(
                 label: 'Mask density',
+                stacked: true,
+                editable: true,
                 value: l.maskDensity * 100,
                 min: 0,
                 max: 100,
@@ -644,7 +672,9 @@ class LayerDockState extends State<LayerDock> {
                 label: 'Adjustment…',
                 expand: true,
                 small: true,
-                onPressed: () => _adjustmentDialog(context, l),
+                onPressed: () => _openSettings(
+                  () => showAdjustmentDialog(this.context, c, l),
+                ),
               ),
             ],
             if (l.hasPixels) ...[
@@ -657,7 +687,9 @@ class LayerDockState extends State<LayerDock> {
                 expand: true,
                 small: true,
                 active: fxOn,
-                onPressed: () => showLayerStyleDialog(context, c, l),
+                onPressed: () => _openSettings(
+                  () => showLayerStyleDialog(this.context, c, l),
+                ),
               ),
             ],
             if (l.kind == LayerKind.text && l.text != null) ...[
@@ -682,20 +714,13 @@ class LayerDockState extends State<LayerDock> {
     );
   }
 
-  Future<void> _adjustmentDialog(BuildContext context, PhotoLayer l) {
-    return showDialog<void>(
-      context: context,
-      builder: (ctx) => GlassDialog(
-        title: Text(l.name),
-        content: AdjustmentProperties(controller: c, layer: l),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
+  /// The controls step aside while a settings dialog is open, so that they
+  /// do not cover the picture behind it.
+  Future<void> _openSettings(Future<void> Function() show) async {
+    final id = openId;
+    open(null);
+    await show();
+    if (mounted && openId == null) open(id);
   }
 
   void _renameDialog(BuildContext context, PhotoLayer layer) {
@@ -735,22 +760,18 @@ class LayerDockState extends State<LayerDock> {
 
   // ---------------------------------------------------------------------
 
-  StretchDockItem _action(
-    String id,
+  Widget _addOption(
     IconData icon,
     String tip,
-    String label,
-    VoidCallback? onPressed,
-  ) => StretchDockItem(
-    id: id,
-    // plain actions do not stretch
-    stretch: false,
-    builder: (context, t) => GlassButton(
-      icon: icon,
-      tooltip: tip,
-      small: true,
-      onPressed: onPressed,
-    ),
+    String? label,
+    VoidCallback onPressed,
+  ) => GlassButton(
+    icon: icon,
+    tooltip: tip,
+    label: widget.showLabels ? label : null,
+    small: true,
+    flat: true,
+    onPressed: onPressed,
   );
 
   Future<void> _moreMenu(BuildContext context) async {
@@ -807,45 +828,47 @@ class LayerDockState extends State<LayerDock> {
     final visible = _visible();
     if (openId != null && c.doc.layerById(openId!) == null) openId = null;
     final openLayer = openId == null ? null : c.doc.layerById(openId!);
-    return StretchDock(
+    final dock = StretchDock(
       side: DockSide.right,
       pointer: widget.pointer,
       base: LayerDock.base,
-      grow: LayerDock.grow,
+      grow: widget.grow,
+      endPadding: openLayer == null ? 14 : widget.endPadding,
       spacing: 4,
       header: [
-        _action(
-          'addLayer',
-          Icons.add,
-          'New layer',
-          'New layer',
-          c.addBlankLayer,
-        ),
-        _action(
-          'addGroup',
-          Icons.create_new_folder_outlined,
-          'New group',
-          'New group',
-          c.addGroup,
-        ),
-        _action(
-          'addAdjustment',
-          Icons.tune,
-          'New adjustment layer (colour correction of everything below)',
-          'Adjustment layer',
-          c.addAdjustmentLayer,
-        ),
         StretchDockItem(
-          id: 'layersMore',
+          id: 'addLayer',
           stretch: false,
-          builder: (context, t) => Builder(
-            builder: (bctx) => GlassButton(
-              icon: Icons.more_horiz,
-              tooltip: 'More layer commands',
-              small: true,
-              flat: true,
-              onPressed: () => _moreMenu(bctx),
-            ),
+          builder: (context, t) => _AddLayerButton(
+            onPinned: widget.onAddPinned,
+            options: [
+              _addOption(
+                Icons.note_add_outlined,
+                'New layer',
+                'Layer',
+                c.addBlankLayer,
+              ),
+              _addOption(
+                Icons.create_new_folder_outlined,
+                'New group',
+                'Group',
+                c.addGroup,
+              ),
+              _addOption(
+                Icons.tune,
+                'New adjustment layer (colour correction of everything below)',
+                'Adjustment',
+                c.addAdjustmentLayer,
+              ),
+              Builder(
+                builder: (bctx) => _addOption(
+                  Icons.more_horiz,
+                  'More layer commands',
+                  null,
+                  () => _moreMenu(bctx),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -862,6 +885,107 @@ class LayerDockState extends State<LayerDock> {
       ],
       overhang: openLayer == null ? null : _controls(context, openLayer),
       overhangOf: openLayer == null ? null : 'layer.${openLayer.id}',
+    );
+    // the dock disappears while opacity or mask density is dragged
+    return SoloHost(onChanged: c.setLiveEdit, child: dock);
+  }
+}
+
+/// One button for everything that adds layers: [options] slide out to its
+/// left while the pointer is on it; a tap pins them open, another tap puts
+/// them away.
+class _AddLayerButton extends StatefulWidget {
+  const _AddLayerButton({required this.options, this.onPinned});
+
+  final List<Widget> options;
+  final ValueChanged<bool>? onPinned;
+
+  @override
+  State<_AddLayerButton> createState() => _AddLayerButtonState();
+}
+
+class _AddLayerButtonState extends State<_AddLayerButton> {
+  bool _hover = false;
+  bool _pinned = false;
+  Timer? _leave;
+
+  @override
+  void dispose() {
+    _leave?.cancel();
+    super.dispose();
+  }
+
+  void _setHover(bool on) {
+    _leave?.cancel();
+    if (on) {
+      if (!_hover) setState(() => _hover = true);
+      return;
+    }
+    // a short slip off the options does not close them
+    _leave = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _hover = false);
+    });
+  }
+
+  void _toggle() {
+    _leave?.cancel();
+    setState(() {
+      _pinned = !_pinned;
+      if (!_pinned) _hover = false;
+    });
+    widget.onPinned?.call(_pinned);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = _hover || _pinned;
+    return MouseRegion(
+      onEnter: (_) => _setHover(true),
+      onExit: (_) => _setHover(false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: open ? 1 : 0),
+              duration: Motion.quick,
+              curve: Curves.easeOut,
+              builder: (context, t, child) => t == 0
+                  ? const SizedBox.shrink()
+                  : ClipRect(
+                      // fully open: shadows and grown buttons stay whole
+                      clipBehavior: t < 1 ? Clip.hardEdge : Clip.none,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: t,
+                        child: Opacity(opacity: t, child: child),
+                      ),
+                    ),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: GlassCard(
+                  key: const ValueKey('addLayerOptions'),
+                  clear: true,
+                  radius: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: widget.options,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          GlassButton(
+            key: const ValueKey('addLayerButton'),
+            icon: Icons.add,
+            tooltip: _pinned ? 'Hide the options' : 'Add a layer or group',
+            small: true,
+            active: _pinned,
+            onPressed: _toggle,
+          ),
+        ],
+      ),
     );
   }
 }

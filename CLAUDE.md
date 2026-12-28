@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 210 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 220 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -134,9 +134,18 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             lock, move, merge, mask, group/text/adjustment ops,
                             Layer style button) slide out below the open layer
                             beside the thumb column (StretchDock.overhang).
+                            One "+" button on top: layer / group / adjustment /
+                            more slide out to its left on hover, tap pins them.
     layer_style_dialog.dart Layer style over the UI: one tab per style (stroke,
                             shadow, outer/inner glow, bevel & emboss, colour
                             overlay); enabled tabs highlighted; one undo step.
+    solo.dart               SoloHost / Solo: while a slider or curve is dragged
+                            its menu turns invisible and only that control
+                            stays; showLiveSettingsDialog = clear glass, no
+                            dimming (adjustment, layer style)
+    composite_feed.dart     Canvas picture: one at a time, every finished one
+                            is shown; smaller while EditorController.liveEdit
+                            (engine/preview.dart), full size on release
     adjustment_panel.dart   Adjustment-layer properties (Tone/Levels/Curves),
                             opened from the layer controls ("Adjustment…")
     color_swatches.dart     Primary/secondary swatch: tap = picker, double tap
@@ -150,7 +159,7 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
 
 Key invariants:
 
-- **Pixels live in `package:image` `img.Image` RGBA buffers.** Every layer is a full-canvas buffer (no offsets) — selection/copy/cut math assumes same-size masks. Composite is recomputed from `EditorController.revision` and cached as a `dart:ui` image in the canvas widget; during a brush stroke the canvas painter draws a preview overlay and the layer is only stamped on pointer-up (`commitBrushStroke`).
+- **Pixels live in `package:image` `img.Image` RGBA buffers.** Every layer is a full-canvas buffer (no offsets) — selection/copy/cut math assumes same-size masks. Composite is recomputed from `EditorController.revision` and cached as a `dart:ui` image in `CompositeFeed`; during a brush stroke the canvas painter draws a preview overlay and the layer is only stamped on pointer-up (`commitBrushStroke`).
 - **History = deep-cloned document snapshots** taken *before* destructive ops (`pushHistory()`), capped at 15. Any new destructive op must push first.
 - **Canvas input** is a raw `Listener` (not gesture recognizers) supporting touch/mouse/stylus simultaneously: two pointers = pinch/pan (cancels stroke), stylus hover/down enables palm rejection for finger drawing (design §7), wheel = zoom, middle/right-drag = pan. Coordinates go through `viewScale`/`viewOffset` in the controller.
 - **Glass UI** comes from the copied BlueSketchy widgets via the `material_ui` package (every UI file imports `package:material_ui/material_ui.dart`, not `material.dart`) — header/dock/panels are `GlassCard`/`GlassButton`/`GlassSegmented`, dialogs `GlassDialog`, menus `showGlassMenu`. Colors come from `GlassScope.paletteOf(context)` roles, never hard-coded in new widgets. The editor root needs a `Material` ancestor (InkWells in segmented/buttons).

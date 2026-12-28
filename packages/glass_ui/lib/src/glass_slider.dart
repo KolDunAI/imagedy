@@ -20,6 +20,8 @@ class GlassSlider extends StatefulWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    this.onChangeStart,
+    this.onChangeEnd,
     this.divisions,
     this.activeColor,
     this.focusNode,
@@ -30,6 +32,10 @@ class GlassSlider extends StatefulWidget {
   final double min;
   final double max;
   final ValueChanged<double> onChanged;
+
+  /// Начало и конец перетаскивания ползунка (тап по треку не считается).
+  final VoidCallback? onChangeStart;
+  final VoidCallback? onChangeEnd;
   final int? divisions;
 
   /// Одноцветная активная заливка вместо сине-фиолетового градиента
@@ -129,6 +135,12 @@ class _GlassSliderState extends State<GlassSlider> {
     setState(() {});
   }
 
+  void _drag(bool on) {
+    if (_dragging == on) return;
+    setState(() => _dragging = on);
+    (on ? widget.onChangeStart : widget.onChangeEnd)?.call();
+  }
+
   double? get _width {
     final box = context.findRenderObject() as RenderBox?;
     if (box != null && box.hasSize) {
@@ -212,16 +224,10 @@ class _GlassSliderState extends State<GlassSlider> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (d) => _setFromLocalX(d.localPosition.dx),
-              onHorizontalDragStart: (_) {
-                if (!_dragging) setState(() => _dragging = true);
-              },
+              onHorizontalDragStart: (_) => _drag(true),
               onHorizontalDragUpdate: (d) => _setFromLocalX(d.localPosition.dx),
-              onHorizontalDragEnd: (_) {
-                if (_dragging) setState(() => _dragging = false);
-              },
-              onHorizontalDragCancel: () {
-                if (_dragging) setState(() => _dragging = false);
-              },
+              onHorizontalDragEnd: (_) => _drag(false),
+              onHorizontalDragCancel: () => _drag(false),
               child: AnimatedBuilder(
                 animation: widget.magnetic
                     ? MagneticPointer.instance.revision

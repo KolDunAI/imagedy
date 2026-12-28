@@ -64,6 +64,7 @@ class StretchDock extends StatefulWidget {
     this.overhang,
     this.overhangOf,
     this.overhangWidth,
+    this.endPadding = 14,
   });
 
   final List<List<StretchDockItem>> groups;
@@ -87,6 +88,9 @@ class StretchDock extends StatefulWidget {
 
   /// Width of the [overhang]; defaults to `grow - 6`.
   final double? overhangWidth;
+
+  /// Space below the last item at the end of the scroll.
+  final double endPadding;
 
   @override
   State<StretchDock> createState() => _StretchDockState();
@@ -173,7 +177,11 @@ class _StretchDockState extends State<StretchDock> {
           r.top < over.bottom) {
         continue;
       }
-      final n = _near(r, at);
+      // a fully open item stays open while the pointer is anywhere on it
+      // (its far end can be out of reach of the magnification)
+      final n = _t[e.key] == 1 && r.contains(at)
+          ? (fx: 1.0, dy: (at.dy - r.center.dy).abs())
+          : _near(r, at);
       if (n != null) near[e.key] = n;
     }
     if (near.isEmpty) return const {};
@@ -286,9 +294,11 @@ class _StretchDockState extends State<StretchDock> {
                 child: SingleChildScrollView(
                   physics: const ClampingScrollPhysics(),
                   clipBehavior: Clip.hardEdge,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: pad,
-                    vertical: 14,
+                  padding: EdgeInsets.fromLTRB(
+                    pad,
+                    14,
+                    pad,
+                    widget.endPadding,
                   ),
                   child: _flow(body, gaps),
                 ),

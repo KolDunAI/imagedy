@@ -37,6 +37,7 @@ import '../io/save_file.dart';
 
 import 'ai_fill_overlay.dart';
 import 'color_swatches.dart';
+import 'composite_feed.dart';
 import 'controls.dart';
 import 'layer_dock.dart';
 import 'layer_style_dialog.dart';
@@ -110,8 +111,7 @@ class _EditorScreenState extends State<EditorScreen> {
   static const double _headerExtent = 64.0;
 
   // Composite / selection-overlay caches
-  Future<_Shot>? _compositeFuture;
-  int _compositeRev = -1;
+  final CompositeFeed<_Overlay> _composite = CompositeFeed();
   Future<ui.Image?>? _selectionFuture;
   int _selectionVer = -1;
   List<Offset> _antEdges = const [];
@@ -212,6 +212,9 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _toolSettingsOpen = false;
   bool _editingTitle = false;
   bool _agentOpen = false;
+
+  /// The "add layer" options are pinned open, over the top of the canvas.
+  bool _addPinned = false;
 
   @override
   void initState() {
@@ -327,6 +330,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _previewRev.dispose();
     _antsPhase.dispose();
     _dockPointer.dispose();
+    _composite.dispose();
     super.dispose();
   }
 
@@ -417,9 +421,14 @@ class _EditorScreenState extends State<EditorScreen> {
     final bar = _contextGroups;
     _barShown = bar.isNotEmpty;
     final docksTop = _layerDockTop + (bar.isEmpty ? 0 : _barExtent);
-    final layerDockBottom = narrow && _toolSettingsOpen
-        ? settingsBottom + settingsHeight + 30
-        : settingsBottom + 56;
+    // The layers reach down to the edge, past the settings button (it is in
+    // the middle), and stay above the on-screen keyboard.
+    final layerDockBottom = math.max(
+      narrow && _toolSettingsOpen
+          ? settingsBottom + settingsHeight + 30
+          : settingsBottom,
+      MediaQuery.viewInsetsOf(context).bottom,
+    );
     // Холст — на весь экран под UI: документ и aurora-фон видны сквозь
     // плавающие карточки. Шапка, меню, доки и настройки — поверх в Stack
     // и получают свои касания; остальное (и пустое место доков) уходит
@@ -482,6 +491,12 @@ class _EditorScreenState extends State<EditorScreen> {
             key: _layerDockKey,
             controller: c,
             pointer: _dockPointer,
+            grow: LayerDock.growFor(full.width),
+            showLabels: full.width >= 700,
+            // narrow: the end of the open controls can be scrolled out from
+            // under the settings button
+            endPadding: narrow && !_toolSettingsOpen ? 70 : 14,
+            onAddPinned: (v) => setState(() => _addPinned = v),
             onEditTextLayer: (layer) => _textDialogAt(
               Offset(layer.text?.x ?? 0, layer.text?.y ?? 0),
               existing: layer,
@@ -1734,7 +1749,11 @@ class _EditorScreenState extends State<EditorScreen> {
         // Плавающие элементы холста живут в видимой зоне: отступы от
         // краёв — поверх панелей, которые теперь лежат над холстом.
         // below the options bar when it is shown
-        final topInset = fitRect.top + 8 + (_barShown ? _barExtent - 8 : 0);
+        final topInset =
+            fitRect.top +
+            8 +
+            (_barShown ? _barExtent - 8 : 0) +
+            (_addPinned ? 52 : 0);
         final rightInset = box.maxWidth - fitRect.right + 8;
         return Listener(
           behavior: HitTestBehavior.opaque,
@@ -1748,12 +1767,19 @@ class _EditorScreenState extends State<EditorScreen> {
             children: [
               Positioned.fill(
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([c, _previewRev, _antsPhase]),
+                  listenable: Listenable.merge([
+                    c,
+                    _composite,
+                    _previewRev,
+                    _antsPhase,
+                  ]),
                   builder: (context, _) {
-                    if (_compositeRev != c.revision) {
-                      _compositeRev = c.revision;
-                      _compositeFuture = _makeCompositeImage();
-                    }
+                    _composite.sync(
+                      c.doc,
+                      c.revision,
+                      live: c.liveEdit,
+                      overlay: c.transformLifted ? _transformOverlay : null,
+                    );
                     if (_selectionVer != c.selectionVersion) {
                       _selectionVer = c.selectionVersion;
                       _selectionFuture = _makeSelectionImage();
@@ -1765,89 +1791,83 @@ class _EditorScreenState extends State<EditorScreen> {
                     return FutureBuilder<ui.Image?>(
                       future: _selectionFuture,
                       builder: (context, selSnap) {
-                        return FutureBuilder<_Shot>(
-                          future: _compositeFuture,
-                          builder: (context, snap) {
-                            return CustomPaint(
-                              painter: _CanvasPainter(
-                                composite: snap.data?.image,
-                                selectionOverlay: selSnap.data,
-                                docWidth: c.doc.width,
-                                docHeight: c.doc.height,
-                                scale: c.viewScale,
-                                offset: c.viewOffset,
-                                checkerLight: p.isDark
-                                    ? const Color(0xFF2A3547)
-                                    : const Color(0xFFC7CDD6),
-                                checkerDark: p.isDark
-                                    ? const Color(0xFF1D2735)
-                                    : const Color(0xFFAEB6C2),
-                                strokePoints: _gesture == _Gesture.brush
-                                    ? _strokePoints
-                                    : const [],
-                                strokePressures: _strokePressures,
-                                brushSize: c.brushSize,
-                                brushHardness: c.brushHardness,
-                                brushArgb: c.isEditingMask
-                                    ? (c.tool == ToolType.eraser
-                                          ? 0xFFFFFFFF
-                                          : 0xFF000000)
-                                    : c.foregroundArgb,
-                                brushOpacity: c.brushOpacity,
-                                strokeWidths: _strokeWidths,
-                                dynamics: c.brushDynamics,
-                                erase: _strokeErase,
-                                stamp: c.tool == ToolType.cloneStamp,
-                                stampPicking: c.stampNeedsSample,
-                                stampSource: c.stampSource,
-                                stampDelta: _stampDelta,
-                                lassoPoints: _gesture == _Gesture.lasso
-                                    ? _lassoPoints
-                                    : const [],
-                                polyPoints: _polyPoints,
-                                polyLive: _polyLive,
-                                polyNearStart: _polyNearStart(),
-                                rectPreview: _gesture == _Gesture.rect
-                                    ? Rect.fromPoints(
-                                        _gestureStart ?? Offset.zero,
-                                        _gestureCurrent ?? Offset.zero,
-                                      )
-                                    : null,
-                                ellipsePreview:
-                                    c.tool == ToolType.ellipseSelect &&
-                                    _gesture == _Gesture.rect,
-                                gradientStart: _gesture == _Gesture.gradient
-                                    ? _gestureStart
-                                    : null,
-                                gradientEnd: _gesture == _Gesture.gradient
-                                    ? _gestureCurrent
-                                    : null,
-                                antEdges: _antEdges,
-                                antsPhase: _antsPhase.value,
-                                cursorDoc: _cursorDoc,
-                                showBrushCursor:
-                                    c.tool == ToolType.brush ||
-                                    c.tool == ToolType.eraser ||
-                                    c.tool == ToolType.cloneStamp,
-                                overlay: snap.data?.overlay,
-                                overlayQuad: _overlayQuad,
-                                frame: framed ? c.transformQuad : const [],
-                                rotateHandle:
-                                    framed && c.tool == ToolType.transform
-                                    ? _rotateHandle(c.transformQuad)
-                                    : null,
-                                frameGrid:
-                                    c.transformMode != TransformMode.free &&
-                                    c.tool == ToolType.transform,
-                                accentColor: p.accent,
-                                cropRect: c.tool == ToolType.crop
-                                    ? c.cropRect
-                                    : null,
-                                snapXs: _snapXs,
-                                snapYs: _snapYs,
-                              ),
-                            );
-                          },
+                        return CustomPaint(
+                          painter: _CanvasPainter(
+                            composite: _composite.image,
+                            selectionOverlay: selSnap.data,
+                            docWidth: c.doc.width,
+                            docHeight: c.doc.height,
+                            scale: c.viewScale,
+                            offset: c.viewOffset,
+                            checkerLight: p.isDark
+                                ? const Color(0xFF2A3547)
+                                : const Color(0xFFC7CDD6),
+                            checkerDark: p.isDark
+                                ? const Color(0xFF1D2735)
+                                : const Color(0xFFAEB6C2),
+                            strokePoints: _gesture == _Gesture.brush
+                                ? _strokePoints
+                                : const [],
+                            strokePressures: _strokePressures,
+                            brushSize: c.brushSize,
+                            brushHardness: c.brushHardness,
+                            brushArgb: c.isEditingMask
+                                ? (c.tool == ToolType.eraser
+                                      ? 0xFFFFFFFF
+                                      : 0xFF000000)
+                                : c.foregroundArgb,
+                            brushOpacity: c.brushOpacity,
+                            strokeWidths: _strokeWidths,
+                            dynamics: c.brushDynamics,
+                            erase: _strokeErase,
+                            stamp: c.tool == ToolType.cloneStamp,
+                            stampPicking: c.stampNeedsSample,
+                            stampSource: c.stampSource,
+                            stampDelta: _stampDelta,
+                            lassoPoints: _gesture == _Gesture.lasso
+                                ? _lassoPoints
+                                : const [],
+                            polyPoints: _polyPoints,
+                            polyLive: _polyLive,
+                            polyNearStart: _polyNearStart(),
+                            rectPreview: _gesture == _Gesture.rect
+                                ? Rect.fromPoints(
+                                    _gestureStart ?? Offset.zero,
+                                    _gestureCurrent ?? Offset.zero,
+                                  )
+                                : null,
+                            ellipsePreview:
+                                c.tool == ToolType.ellipseSelect &&
+                                _gesture == _Gesture.rect,
+                            gradientStart: _gesture == _Gesture.gradient
+                                ? _gestureStart
+                                : null,
+                            gradientEnd: _gesture == _Gesture.gradient
+                                ? _gestureCurrent
+                                : null,
+                            antEdges: _antEdges,
+                            antsPhase: _antsPhase.value,
+                            cursorDoc: _cursorDoc,
+                            showBrushCursor:
+                                c.tool == ToolType.brush ||
+                                c.tool == ToolType.eraser ||
+                                c.tool == ToolType.cloneStamp,
+                            overlay: _composite.overlay,
+                            overlayQuad: _overlayQuad,
+                            frame: framed ? c.transformQuad : const [],
+                            rotateHandle: framed && c.tool == ToolType.transform
+                                ? _rotateHandle(c.transformQuad)
+                                : null,
+                            frameGrid:
+                                c.transformMode != TransformMode.free &&
+                                c.tool == ToolType.transform,
+                            accentColor: p.accent,
+                            cropRect: c.tool == ToolType.crop
+                                ? c.cropRect
+                                : null,
+                            snapXs: _snapXs,
+                            snapYs: _snapYs,
+                          ),
                         );
                       },
                     );
@@ -1961,15 +1981,6 @@ class _EditorScreenState extends State<EditorScreen> {
         );
       },
     );
-  }
-
-  Future<_Shot> _makeCompositeImage() async {
-    final overlay = c.transformLifted ? _transformOverlay() : null;
-    final flat = compositeDocument(c.doc);
-    // Raw RGBA upload instead of a PNG round-trip: keeps live adjustment
-    // sliders responsive.
-    final image = await _upload(rgbaBytes(flat), flat.width, flat.height);
-    return (image: image, overlay: await overlay);
   }
 
   static Future<ui.Image> _upload(Uint8List rgba, int w, int h) async {
@@ -3452,10 +3463,6 @@ const List<_CanvasAnchor> _canvasAnchors = [
 
 // ---------------------------------------------------------------------------
 // Canvas painter
-
-/// The composite picture, and what is drawn over it while it lacks the
-/// pixels being dragged.
-typedef _Shot = ({ui.Image image, _Overlay? overlay});
 
 /// A layer drawn by the canvas itself during a transform drag.
 class _Overlay {
