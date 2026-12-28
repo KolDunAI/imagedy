@@ -6,6 +6,8 @@ import '../engine/adjustments.dart';
 
 import 'package:glass_ui/glass_ui.dart';
 
+import 'solo.dart';
+
 /// Interactive tone-curve editor. Tap empty space to add a point (max 12),
 /// drag points to reshape, double-tap a point to remove it. Endpoints
 /// move only vertically.
@@ -29,6 +31,7 @@ class CurvesEditor extends StatefulWidget {
 }
 
 class _CurvesEditorState extends State<CurvesEditor> {
+  final _solo = GlobalKey<SoloState>();
   int _dragIndex = -1;
   Size _size = const Size(300, 170);
   // Старт драга в глобальных координатах: движение точки считаем от
@@ -105,6 +108,8 @@ class _CurvesEditorState extends State<CurvesEditor> {
   void _onMove(PointerMoveEvent e) {
     if (_dragIndex < 0) return;
     final d = e.position - _dragStartGlobal;
+    // a plain tap (new point) does not hide the menu
+    if (d.distance > 2) _solo.currentState?.begin();
     final unit = Offset(
       _dragStartUnit.dx + d.dx / _size.width,
       _dragStartUnit.dy - d.dy / _size.height,
@@ -116,6 +121,7 @@ class _CurvesEditorState extends State<CurvesEditor> {
 
   void _onUp(PointerEvent e) {
     if (_dragIndex >= 0) widget.onDragActiveChanged?.call(false);
+    _solo.currentState?.end();
     _dragIndex = -1;
     setState(() {});
   }
@@ -131,6 +137,15 @@ class _CurvesEditorState extends State<CurvesEditor> {
         // вместе с контентом). Listener получает события мимо арены,
         // а родитель на время драга блокирует свой скролл
         // (onDragActiveChanged). Двойной тап остался на детекторе.
+        final curve = CustomPaint(
+          size: size,
+          painter: _CurvesPainter(
+            widget.value.clone(),
+            _dragIndex,
+            GlassScope.paletteOf(context).textMuted,
+            GlassScope.paletteOf(context).accent,
+          ),
+        );
         return Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: _onDown,
@@ -138,6 +153,9 @@ class _CurvesEditorState extends State<CurvesEditor> {
           onPointerUp: _onUp,
           onPointerCancel: _onUp,
           child: GestureDetector(
+            // wins the drag over a scroll view around the editor
+            onVerticalDragStart: (_) {},
+            onHorizontalDragStart: (_) {},
             onDoubleTapDown: (d) {
               final near = _nearest(d.localPosition, size);
               if (near > 0 && near < widget.value.points.length - 1) {
@@ -146,15 +164,7 @@ class _CurvesEditorState extends State<CurvesEditor> {
                 widget.onChanged();
               }
             },
-            child: CustomPaint(
-              size: size,
-              painter: _CurvesPainter(
-                widget.value,
-                _dragIndex,
-                GlassScope.paletteOf(context).textMuted,
-                GlassScope.paletteOf(context).accent,
-              ),
-            ),
+            child: Solo(key: _solo, child: curve),
           ),
         );
       },

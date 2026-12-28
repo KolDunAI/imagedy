@@ -64,6 +64,12 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+/// Pins the options of the one "add layer" button.
+Future<void> _openAdd(WidgetTester tester) async {
+  await _tap(tester, find.byKey(const ValueKey('addLayerButton')));
+  await _settle(tester);
+}
+
 Future<void> _selectTool(WidgetTester tester) async {
   await _tap(tester, _tipStarts('Select: ').first);
   await _settle(tester);
@@ -207,6 +213,7 @@ void main() {
 
     testWidgets('$label: adjustment layer edits in a dialog', (tester) async {
       await _boot(tester, size);
+      await _openAdd(tester);
       await _tap(tester, _tipStarts('New adjustment layer').first);
       await _settle(tester);
       // the new layer is active; open it
@@ -274,6 +281,7 @@ void main() {
   testWidgets('layers: hold selects several, longer hold opens the menu, '
       'Ctrl+click toggles', (tester) async {
     await _boot(tester, const Size(1400, 900));
+    await _openAdd(tester);
     await _tap(tester, _tip('New layer'));
     await _settle(tester);
     await _tap(tester, _tip('New layer'));

@@ -865,6 +865,17 @@ class EditorController extends ChangeNotifier {
     _touch();
   }
 
+  /// A slider or curve is being dragged: the canvas may show a quicker,
+  /// smaller picture until it is released.
+  bool get liveEdit => _liveEdit;
+  bool _liveEdit = false;
+
+  void setLiveEdit(bool on) {
+    if (_disposed || _liveEdit == on) return;
+    _liveEdit = on;
+    notifyListeners();
+  }
+
   /// Reset an adjustment layer to identity (undoable).
   void resetAdjustment(PhotoLayer layer) {
     if (layer.adjustment == null) return;

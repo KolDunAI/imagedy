@@ -8,6 +8,19 @@ import 'package:glass_ui/glass_ui.dart';
 
 import 'controls.dart';
 import 'curves_editor.dart';
+import 'solo.dart';
+
+/// Opens the settings of an adjustment layer over the picture.
+Future<void> showAdjustmentDialog(
+  BuildContext context,
+  EditorController c,
+  PhotoLayer layer,
+) => showLiveSettingsDialog(
+  context,
+  c,
+  title: layer.name,
+  content: AdjustmentProperties(controller: c, layer: layer),
+);
 
 /// Inline properties of an adjustment layer (replaces the old Adjust tab):
 /// one layer type that carries every colour correction — tone/colour,
@@ -37,14 +50,20 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
   bool _draggingCurve = false;
 
   EditorController get c => widget.controller;
-  PhotoLayer get layer => widget.layer;
+
+  /// Undo replaces the layer objects, so look the layer up again.
+  PhotoLayer get layer => c.doc.layerById(widget.layer.id) ?? widget.layer;
   AdjustmentSettings get s => layer.adjustment!;
 
   void _edit(void Function(AdjustmentSettings s) fn) =>
       c.editAdjustment(layer, fn);
 
+  /// Follows the controller: in a dialog nothing else rebuilds it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: c, builder: (context, _) => _body(context));
+
+  Widget _body(BuildContext context) {
     final p = GlassScope.paletteOf(context);
     if (layer.adjustment == null) return const SizedBox.shrink();
     // The curve editor works on a private copy (it mutates its points);
@@ -123,6 +142,7 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
     value: value,
     min: min,
     max: max,
+    editable: true,
     format: (v) => decimals == 0 ? '${v.round()}' : v.toStringAsFixed(decimals),
     onChanged: (v) => _edit((s) => apply(s, v)),
   );
