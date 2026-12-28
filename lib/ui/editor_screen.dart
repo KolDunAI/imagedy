@@ -54,6 +54,7 @@ class EditorScreen extends StatefulWidget {
     required this.onCycleTheme,
     required this.themeModeLabel,
     this.initialDocument,
+    this.projectId = '',
     this.onSave,
     this.onClose,
   });
@@ -63,6 +64,9 @@ class EditorScreen extends StatefulWidget {
 
   /// Document to edit (null = the demo picture).
   final PhotoDocument? initialDocument;
+
+  /// Folder name of the project: the agent's conversations belong to it.
+  final String projectId;
 
   /// Save the project (autosave: leaving, app going to background).
   final Future<void> Function(PhotoDocument doc)? onSave;
@@ -125,9 +129,8 @@ class _EditorScreenState extends State<EditorScreen> {
       kind == PointerDeviceKind.stylus ||
       kind == PointerDeviceKind.invertedStylus;
 
-  bool get _penDown => _pointerKinds.values.any(
-    (k) => _isPen(PointerDeviceKind.values[k]),
-  );
+  bool get _penDown =>
+      _pointerKinds.values.any((k) => _isPen(PointerDeviceKind.values[k]));
 
   /// The pen is on the screen or was just above it.
   bool get _penNear =>
@@ -210,6 +213,7 @@ class _EditorScreenState extends State<EditorScreen> {
     c.addListener(_onControllerChanged);
     _session = EditorSession(
       controller: c,
+      projectId: widget.projectId,
       save: widget.onSave == null ? null : _autosave,
       close: widget.onClose == null ? null : _closeForAgent,
     );
@@ -473,8 +477,8 @@ class _EditorScreenState extends State<EditorScreen> {
             bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
             width: narrow ? null : 380,
             height: narrow ? full.height * 0.5 : null,
-            child: AgentPanel(
-              agent: AppControl.instance.agent,
+            child: EditorAgentPanel(
+              chat: AppControl.instance.agent,
               onClose: () => setState(() => _agentOpen = false),
             ),
           ),
@@ -610,11 +614,7 @@ class _EditorScreenState extends State<EditorScreen> {
       Icons.indeterminate_check_box_outlined,
       'Subtract from selection',
     ),
-    (
-      SelectionCombine.intersect,
-      Icons.join_inner,
-      'Intersect with selection',
-    ),
+    (SelectionCombine.intersect, Icons.join_inner, 'Intersect with selection'),
     (SelectionCombine.xor, Icons.join_full, 'Exclude overlap (XOR)'),
   ];
 
@@ -2118,8 +2118,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _strokeLifted = lifted;
     final doc = _toDoc(_brushAt(e.localPosition));
     _cursorDoc = doc;
-    final penButton =
-        _isPen(e.kind) && e.buttons & kPrimaryStylusButton != 0;
+    final penButton = _isPen(e.kind) && e.buttons & kPrimaryStylusButton != 0;
     if (penButton && _insideDoc(doc)) {
       if (c.tool == ToolType.cloneStamp) {
         c.setStampSource(doc);
@@ -2281,10 +2280,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Where the brush is for a pointer at [local] (view coordinates).
   Offset _brushAt(Offset local) => _strokeLifted
-      ? local.translate(
-          0,
-          -math.max(56.0, c.brushSize / 2 * c.viewScale + 36),
-        )
+      ? local.translate(0, -math.max(56.0, c.brushSize / 2 * c.viewScale + 36))
       : local;
 
   /// 0..1; mouse and finger always paint with full strength (some systems
@@ -2402,10 +2398,7 @@ class _EditorScreenState extends State<EditorScreen> {
         final minStep = math.max(0.6, c.brushSize * 0.06 / c.viewScale);
         if ((doc - last).distance >= minStep) {
           _strokePoints = [..._strokePoints, doc];
-          _strokePressures = [
-            ..._strokePressures,
-            _pressureOf(e),
-          ];
+          _strokePressures = [..._strokePressures, _pressureOf(e)];
           _strokeWidths = [..._strokeWidths, _widthOf(e)];
           _bumpPreview();
         }
@@ -2765,7 +2758,10 @@ class _EditorScreenState extends State<EditorScreen> {
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     final inTextField =
-        FocusManager.instance.primaryFocus?.context?.widget is EditableText;
+        FocusManager.instance.primaryFocus?.context
+            // the focus sits on a widget inside the text field
+            ?.findAncestorStateOfType<EditableTextState>() !=
+        null;
     // Пробел — временная панорама холста в любом инструменте.
     if (event.logicalKey == LogicalKeyboardKey.space && !inTextField) {
       _spaceHeld = event is KeyDownEvent;
@@ -3442,15 +3438,13 @@ class _CanvasPainter extends CustomPainter {
     }
     canvas.drawImageRect(
       picture,
+      Rect.fromLTWH(0, 0, picture.width.toDouble(), picture.height.toDouble()),
       Rect.fromLTWH(
         0,
         0,
-        picture.width.toDouble(),
-        picture.height.toDouble(),
-      ),
-      Rect.fromLTWH(0, 0, docWidth.toDouble(), docHeight.toDouble()).shift(
-        delta,
-      ),
+        docWidth.toDouble(),
+        docHeight.toDouble(),
+      ).shift(delta),
       Paint()
         ..blendMode = ui.BlendMode.srcIn
         ..filterQuality = FilterQuality.medium,

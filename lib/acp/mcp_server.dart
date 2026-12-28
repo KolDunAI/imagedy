@@ -51,16 +51,18 @@ class McpTool {
   final bool readOnly;
   final Future<McpToolResult> Function(Map<String, dynamic> args) run;
 
+  Map<String, dynamic> get inputSchema => {
+    'type': 'object',
+    'properties': properties,
+    if (required.isNotEmpty) 'required': required,
+    'additionalProperties': false,
+  };
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'title': title,
     'description': description,
-    'inputSchema': {
-      'type': 'object',
-      'properties': properties,
-      if (required.isNotEmpty) 'required': required,
-      'additionalProperties': false,
-    },
+    'inputSchema': inputSchema,
     'annotations': {
       'title': title,
       'readOnlyHint': readOnly,
@@ -157,7 +159,7 @@ class McpToolServer {
           );
         }
         final args = params['arguments'];
-        final result = await _enqueue(
+        final result = await callTool(
           tool,
           args is Map<String, dynamic> ? args : const {},
         );
@@ -170,7 +172,8 @@ class McpToolServer {
     throw RpcError(RpcError.methodNotFound, 'Method not found: $method');
   }
 
-  Future<McpToolResult> _enqueue(McpTool tool, Map<String, dynamic> args) {
+  /// Runs [tool] after the calls before it; errors become its answer.
+  Future<McpToolResult> callTool(McpTool tool, Map<String, dynamic> args) {
     final done = Completer<McpToolResult>();
     _queue = _queue.then((_) async {
       try {

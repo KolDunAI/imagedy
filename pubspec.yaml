@@ -48,6 +48,10 @@ dependencies:
   image_picker: ^1.2.4
   pasteboard: ^0.6.2
   url_launcher: ^6.3.0
+  agent_client_protocol_chat:
+    git:
+      url: https://github.com/KolDunAI/flutter-agent-client_protocol_chat.git
+      ref: main
 
 dev_dependencies:
   flutter_test:
