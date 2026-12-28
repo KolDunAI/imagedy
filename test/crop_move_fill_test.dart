@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart' show Offset, Rect;
 import 'package:multiedy/ai/lama_inpainter.dart';
-import 'package:multiedy/ai/stable_diffusion_inpainter.dart';
 import 'package:multiedy/engine/paint_ops.dart'
     show pixelAt, setPx, smartSelect;
 import 'package:multiedy/engine/selection.dart';
@@ -321,13 +320,4 @@ void main() {
     // Distant background corner: not selected.
     expect(mask.alphaAt(0, 0), 0);
   });
-
-  test(
-    'SD init fails gracefully without the model, sets sdInitError',
-    () async {
-      final ok = await StableDiffusionInpainter().init();
-      expect(ok, isFalse);
-      expect(StableDiffusionInpainter.initError, isNotNull);
-    },
-  );
 }

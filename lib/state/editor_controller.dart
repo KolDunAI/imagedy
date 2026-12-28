@@ -21,10 +21,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:pasteboard/pasteboard.dart';
 
 import '../ai/edge_refiner.dart';
+import '../ai/image_generator.dart';
 import '../ai/lama_inpainter.dart';
 import '../ai/mobile_sam_segmenter.dart';
 import '../ai/sam2_segmenter.dart';
-import '../ai/stable_diffusion_inpainter.dart';
 import '../engine/adjustments.dart';
 import '../engine/background.dart';
 import '../engine/blend.dart';
@@ -190,7 +190,6 @@ enum EditTarget { pixels, mask }
 enum FillEngine {
   none, // quick built-in fill (no network)
   lama, // LaMa — continues existing texture (good for fabric, grass, …)
-  stableDiffusion, // SD 1.5 Inpainting — synthesises NEW content (eye, sky, …)
 }
 
 /// Which AI model to use for selection / edge refinement.
@@ -948,6 +947,77 @@ class EditorController extends ChangeNotifier {
     _insertLayer(layer);
     _touch();
     return layer;
+  }
+
+  /// Test hook: replaces the text-to-image networks.
+  Future<img.Image> Function(String prompt, int width, int height)?
+  generateOverride;
+
+  /// Progress of [generateLayer], null when it is not running.
+  double? generateProgress;
+
+  /// Makes a picture for [prompt] on a new layer: inside the selection, or
+  /// fitted into the canvas. Null when it could not be placed because the
+  /// canvas or the selection changed meanwhile. The model must be downloaded.
+  Future<PhotoLayer?> generateLayer(
+    String prompt, {
+    GeneratorModel model = GeneratorModel.fast,
+    int? seed,
+    int? steps,
+  }) async {
+    if (filterBusy || fillBusy || refineBusy) return null;
+    if (transformActive) commitTransform();
+    final area = selection?.bounds;
+    final hole = area == null ? null : selection!.clone();
+    final w = doc.width, h = doc.height;
+    final (gw, gh) = model.sizeFor(
+      area?.width.round() ?? w,
+      area?.height.round() ?? h,
+    );
+    filterBusy = true;
+    generateProgress = 0;
+    notifyListeners();
+    try {
+      final make = generateOverride;
+      if (make == null) {
+        // one big model in memory at a time
+        _refiner.dispose();
+        _inpainter.dispose();
+      }
+      final picture = make != null
+          ? await make(prompt, gw, gh)
+          : await generateImage(
+              model,
+              prompt,
+              seed: seed ?? math.Random().nextInt(1 << 31),
+              width: gw,
+              height: gh,
+              steps: steps,
+              onProgress: (v) {
+                generateProgress = v;
+                notifyListeners();
+              },
+            );
+      while (transformActive && !_disposed) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      if (_disposed || doc.width != w || doc.height != h) return null;
+      final name = prompt.length > 40 ? '${prompt.substring(0, 40)}…' : prompt;
+      if (hole == null) return addPictureLayer(picture, name);
+      final layer = PhotoLayer(
+        id: newLayerId(),
+        name: name,
+        image: pictureInSelection(picture, hole),
+      );
+      pushHistory();
+      _insertLayer(layer);
+      _touch();
+      return layer;
+    } finally {
+      filterBusy = false;
+      generateProgress = null;
+      notifyListeners();
+    }
   }
 
   /// Декодирует [bytes] и кладёт изображением на НОВЫЙ слой поверх:
@@ -2228,11 +2298,7 @@ class EditorController extends ChangeNotifier {
         return null;
       }
       pushHistory();
-      final toneLayer = PhotoLayer(
-        id: newLayerId(),
-        name: 'Tone',
-        image: tone,
-      );
+      final toneLayer = PhotoLayer(id: newLayerId(), name: 'Tone', image: tone);
       final textureLayer = PhotoLayer(
         id: newLayerId(),
         name: 'Texture',
@@ -2347,9 +2413,7 @@ class EditorController extends ChangeNotifier {
         image: parts.subject,
         opacity: layer.opacity,
         blend: layer.blend,
-        mask: _maskFromSelection(
-          SelectionMask(doc.width, doc.height, alpha),
-        ),
+        mask: _maskFromSelection(SelectionMask(doc.width, doc.height, alpha)),
       );
       final light = PhotoLayer.adjustmentLayer(name: 'Match light')
         ..clippedToPrevious = true;
@@ -2600,20 +2664,12 @@ class EditorController extends ChangeNotifier {
   // --- AI fill (LaMa inpainting) -------------------------------------------
 
   final LamaInpainter _inpainter = LamaInpainter();
-  final StableDiffusionInpainter _sdInpainter = StableDiffusionInpainter();
 
-  /// Test hook: replaces the model pass (null = LaMa/SD when available).
+  /// Test hook: replaces the model pass (null = LaMa when available).
   InpaintPass? inpaintPassOverride;
 
   /// Which engine produces the AI fill of a selection.
   FillEngine fillEngine = FillEngine.lama;
-
-  /// Last SD init error (shown to the user if the model fails to load).
-  String? sdInitError;
-
-  /// Optional text prompt for Stable Diffusion inpainting
-  /// (e.g. "blue eye", "cloudy sky"). Empty = unconditional generation.
-  String sdPrompt = '';
 
   /// After a move / transform, fill the hole it leaves with the AI fill.
   bool fillVoidsAfterTransform = false;
@@ -2716,11 +2772,7 @@ class EditorController extends ChangeNotifier {
   void warmUpAiFill() {
     if (fillEngine == FillEngine.none || inpaintPassOverride != null) return;
     _refiner.dispose();
-    if (fillEngine == FillEngine.lama) {
-      _inpainter.init().catchError((_) => false);
-    } else {
-      _sdInpainter.init().catchError((_) => false);
-    }
+    _inpainter.init().catchError((_) => false);
   }
 
   void setFillVoidsAfterTransform(bool v) {
@@ -2731,21 +2783,11 @@ class EditorController extends ChangeNotifier {
 
   void setFillEngine(FillEngine v) {
     fillEngine = v;
-    // one neural model in memory at a time: drop the other when switching
-    if (v == FillEngine.lama) _sdInpainter.dispose();
-    if (v == FillEngine.stableDiffusion) _inpainter.dispose();
     notifyListeners();
   }
 
-  void setSdPrompt(String v) {
-    sdPrompt = v;
-    notifyListeners();
-  }
-
-  /// Generates/fills [hole] of [src]. Returns null when the chosen engine
-  /// cannot run (e.g. the Stable Diffusion model was not downloaded) — the
-  /// caller reports the error instead of silently painting a substitute.
-  Future<img.Image?> _runFill(
+  /// Fills [hole] of [src] with the chosen engine.
+  Future<img.Image> _runFill(
     img.Image src,
     SelectionMask hole,
     void Function(double) onProgress,
@@ -2776,33 +2818,6 @@ class EditorController extends ChangeNotifier {
           } catch (e) {
             debugPrint('LaMa fill failed, using the built-in fill: $e');
           }
-        }
-      case FillEngine.stableDiffusion:
-        sdInitError = null;
-        fillLoading = !_sdInpainter.ready;
-        notifyListeners();
-        final ok = await _sdInpainter.init();
-        fillLoading = false;
-        notifyListeners();
-        if (!ok || !_sdInpainter.ready) {
-          // Generative fill by prompt is impossible without the model: do
-          // not substitute a quiet built-in rectangle fill for it.
-          sdInitError = sdInitError ?? StableDiffusionInpainter.initError;
-          return null;
-        }
-        try {
-          final out = await _sdInpainter.fill(
-            src,
-            hole,
-            prompt: sdPrompt,
-            onProgress: onProgress,
-          );
-          aiLastEngine = 'Stable Diffusion';
-          return out;
-        } catch (e) {
-          sdInitError = '$e';
-          debugPrint('SD fill failed: $e');
-          return null;
         }
       case FillEngine.none:
         break;
@@ -2849,14 +2864,6 @@ class EditorController extends ChangeNotifier {
         fillProgress = v;
         notifyListeners();
       });
-      if (filled == null) {
-        // The engine could not run (SD model missing): the error is already
-        // in sdInitError; nothing was painted.
-        fillNote = sdInitError != null
-            ? 'Генерация не удалась: $sdInitError'
-            : 'The fill engine is unavailable';
-        return false;
-      }
       // the layer's pixels are lifted during a drag: wait for its end
       while (transformActive && !_disposed) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -2981,8 +2988,7 @@ class EditorController extends ChangeNotifier {
     try {
       MattePass? pass = mattePassOverride;
       if (pass == null && fillEngine != FillEngine.none) {
-        if (fillEngine == FillEngine.lama) _inpainter.dispose();
-        if (fillEngine == FillEngine.stableDiffusion) _sdInpainter.dispose();
+        _inpainter.dispose();
       }
       if (pass == null &&
           fillEngine != FillEngine.none &&
@@ -3052,7 +3058,6 @@ class EditorController extends ChangeNotifier {
     _disposed = true;
     _refiner.dispose();
     _inpainter.dispose();
-    _sdInpainter.dispose();
     _segmenter.dispose();
     _sam2.dispose();
     super.dispose();

@@ -6,6 +6,7 @@ import 'dart:ui' show Offset, Rect;
 
 import 'package:image/image.dart' as img;
 
+import '../ai/image_generator.dart';
 import '../engine/background.dart';
 import '../engine/blend.dart';
 import '../engine/filters.dart';
@@ -515,6 +516,31 @@ class _EditorTools {
       },
       required: ['radius'],
       run: _separate,
+    ),
+    McpTool(
+      name: 'generate_image',
+      title: 'Generate image',
+      description:
+          'Makes a picture from a text prompt with a model on this device and '
+          'puts it on a new layer: into the selection if there is one, else '
+          'fitted into the canvas. For a new picture call new_document first. '
+          'Write the prompt in English, the model knows no other language. '
+          'fast: one step, 512x512. quality: SD-Turbo, follows the shape of '
+          'the area, for computers with about 9 GB of free memory. Takes from seconds to a few minutes.',
+      properties: {
+        'prompt': _str('What to show, in English'),
+        'model': _enum([for (final m in GeneratorModel.values) m.name]),
+        'seed': _num('The same seed gives the same picture'),
+        'steps': _num('1 to 8, only for quality (default 4)', 1, 8),
+        'download': _bool(
+          'Download the model if it is missing (fast: '
+          '${GeneratorModel.fast.megabytes} MB, quality: '
+          '${GeneratorModel.quality.megabytes} MB). Ask the user first. It can '
+          'take several calls until the model is there.',
+        ),
+      },
+      required: ['prompt'],
+      run: _generate,
     ),
     McpTool(
       name: 'replace_background',
@@ -1104,6 +1130,65 @@ class _EditorTools {
       throw const McpToolError('The layer changed meanwhile. Try again.');
     }
     return _layerResult(group);
+  }
+
+  Future<McpToolResult> _generate(Map<String, dynamic> a) async {
+    _notBusy();
+    final prompt = '${a['prompt'] ?? ''}'.trim();
+    if (prompt.isEmpty) throw const McpToolError('Pass a "prompt".');
+    final model = a['model'] == null
+        ? GeneratorModel.fast
+        : _oneOf(GeneratorModel.values, a['model'], 'model');
+    if (c.generateOverride == null && !await model.downloaded()) {
+      if (a['download'] != true) {
+        throw McpToolError(
+          'The "${model.name}" model is not on this device. Ask the user, '
+          'then pass "download": true (${model.megabytes} MB).',
+        );
+      }
+      // Longer than a client waits for an answer: it asks again.
+      final ok = await model
+          .download()
+          .then<bool?>((ok) => ok)
+          .timeout(const Duration(seconds: 40), onTimeout: () => null);
+      if (ok == null) {
+        return McpToolResult.json({
+          'status': 'downloading',
+          'percent': (model.downloadProgress.value * 100).round(),
+          'next':
+              'Nothing was generated yet. Call again with the same '
+              'arguments to wait on.',
+        });
+      }
+      if (!ok) {
+        throw const McpToolError(
+          'The download failed. Check the connection and try again.',
+        );
+      }
+      _notBusy();
+    }
+    final watch = Stopwatch()..start();
+    final PhotoLayer? layer;
+    try {
+      layer = await c.generateLayer(
+        prompt,
+        model: model,
+        seed: (a['seed'] as num?)?.toInt(),
+        steps: model.freeSize
+            ? (a['steps'] as num?)?.toInt().clamp(1, 8)
+            : null,
+      );
+    } catch (e) {
+      throw McpToolError('The model failed: $e');
+    }
+    if (layer == null) {
+      throw const McpToolError('The canvas changed meanwhile. Try again.');
+    }
+    return McpToolResult.json({
+      'layer': _layerJson(layer),
+      'model': model.name,
+      'seconds': watch.elapsedMilliseconds / 1000,
+    });
   }
 
   Future<McpToolResult> _replaceBackground(Map<String, dynamic> a) async {

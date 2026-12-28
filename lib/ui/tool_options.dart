@@ -609,44 +609,15 @@ class ToolOptionsPanel extends StatelessWidget {
                 (
                   value: FillEngine.lama,
                   icon: Icons.auto_fix_normal,
-                  label: 'LaMa (текстура)',
-                  showLabel: true,
-                ),
-                (
-                  value: FillEngine.stableDiffusion,
-                  icon: Icons.auto_awesome,
-                  label: 'Генерация (SD)',
+                  label: 'LaMa',
                   showLabel: true,
                 ),
               ],
             ),
-            if (c.fillEngine == FillEngine.stableDiffusion) ...[
-              const SizedBox(height: 8),
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Prompt (optional)',
-                  hintText: 'e.g. blue eye, cloudy sky',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                maxLines: 1,
-                onChanged: c.setSdPrompt,
-                style: const TextStyle(fontSize: 12),
-              ),
-              if (c.sdInitError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    c.sdInitError!,
-                    style: TextStyle(fontSize: 11, color: p.textMuted),
-                  ),
-                ),
-            ],
             const SizedBox(height: 8),
             Text(
-              'LaMa continues texture (208 MB download). Stable Diffusion '
-              'generates new content (~2 GB download; Android: quantized '
-              'ONNX). Without a model a quick built-in fill is used.',
+              'LaMa continues the surroundings. For something new inside the '
+              'selection use Image → Generate picture.',
               style: TextStyle(fontSize: 11, color: p.textMuted),
             ),
             if (c.fillBusy)

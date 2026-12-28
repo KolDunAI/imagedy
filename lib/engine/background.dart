@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 
 import 'blend.dart';
 import 'filters.dart';
+import 'selection.dart';
 import 'matte.dart';
 import 'paint_ops.dart' show pixelAt, setPx;
 
@@ -247,4 +248,25 @@ img.Image _withoutSubject(img.Image src, Uint8List alpha, ColorBleed behind) {
     ((ratio - 1) / (ratio + 1) / 0.28).clamp(-0.6, 0.6),
     exposure.clamp(-0.7, 0.7),
   );
+}
+
+/// [picture] scaled to cover the bounds of [area] and cut to its shape, on a
+/// transparent canvas of the size of the selection.
+img.Image pictureInSelection(img.Image picture, SelectionMask area) {
+  final w = area.width, h = area.height;
+  final out = img.Image(width: w, height: h, numChannels: 4);
+  final b = area.bounds;
+  if (b == null) return out;
+  final x0 = b.left.floor(), y0 = b.top.floor();
+  final bw = b.right.ceil() - x0, bh = b.bottom.ceil() - y0;
+  final cover = coverCanvas(picture, bw, bh);
+  for (var y = 0; y < bh; y++) {
+    for (var x = 0; x < bw; x++) {
+      final a = area.alphaAt(x0 + x, y0 + y);
+      if (a == 0) continue;
+      final p = cover.getPixel(x, y);
+      out.setPixelRgba(x0 + x, y0 + y, p.r, p.g, p.b, p.a * a / 255);
+    }
+  }
+  return out;
 }

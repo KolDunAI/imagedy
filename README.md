@@ -49,7 +49,7 @@ model fully locally — no server, no uploads:
   ONNX by Acly from the MobileSAM project (MIT license):
   `assets/models/mobile_sam_image_encoder.onnx` (28 MB) +
   `assets/models/sam_mask_decoder_single.onnx` (16 MB), run with the
-  `onnxruntime` plugin. The encoder runs once per layer content and is
+  `onnxruntime_v2` plugin. The encoder runs once per layer content and is
   cached; each tap only re-runs the small decoder. Protocol: resize to
   1024 on the long side → encoder (raw HWC float) → decoder with the
   tap point → mask logits thresholded at 0 (verified against Python
