@@ -195,7 +195,7 @@ Key invariants:
 
 - `android/app/src/main/AndroidManifest.xml`: Tier-3 `configChanges` + `resizeableActivity="true"`, no orientation/aspect locks (design §5.6).
 - `android/gradle.properties`: `kotlin.incremental=false` — Kotlin's incremental cache hit file-lock failures compiling plugins on this machine.
-- ONNX Runtime comes from `onnxruntime_v2` (Windows and Linux 1.22, Android 1.23). The older `onnxruntime` package has 1.15, which cannot open SD-Turbo (`ReduceMean ... Unrecognized attribute: axes`). `flutter test` on the PC may load `C:\Windows\System32\onnxruntime.dll` instead of the app's own library, so check models in the built app too.
+- ONNX Runtime comes from `onnxruntime_v2` (1.22 everywhere; `android/build.gradle.kts` holds Android at 1.22.0, because the package's 1.23.2 crashes with SIGILL on processors with SME but without SME2). The older `onnxruntime` package has 1.15, which cannot open SD-Turbo (`ReduceMean ... Unrecognized attribute: axes`). `flutter test` on the PC may load `C:\Windows\System32\onnxruntime.dll` instead of the app's own library, so check models in the built app too.
 
 ### Known limitations
 
