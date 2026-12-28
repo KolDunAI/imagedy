@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/filters.dart';
+import '../engine/transform_ops.dart' show TransformMode;
 import '../model/document.dart' show LayerKind;
 import 'filter_dialog.dart';
 import '../state/editor_controller.dart';
@@ -12,6 +13,7 @@ import 'color_swatches.dart' show showDualColorPicker;
 IconData toolIcon(ToolType t) => switch (t) {
   ToolType.none => Icons.pan_tool_outlined,
   ToolType.move => Icons.open_with,
+  ToolType.transform => Icons.format_shapes,
   ToolType.crop => Icons.crop,
   ToolType.aiFill => Icons.healing,
   ToolType.brush => Icons.brush,
@@ -30,6 +32,13 @@ IconData toolIcon(ToolType t) => switch (t) {
   ToolType.autoRefineSelect => Icons.auto_fix_high,
   ToolType.text => Icons.text_fields,
 };
+
+/// Modes of the transform tool: icon and label.
+const transformModes = [
+  (TransformMode.free, Icons.crop_free, 'Free'),
+  (TransformMode.distort, Icons.pentagon_outlined, 'Distort'),
+  (TransformMode.perspective, Icons.change_history, 'Perspective'),
+];
 
 String toolTooltip(ToolType t) => t.label;
 

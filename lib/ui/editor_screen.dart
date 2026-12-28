@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -17,6 +18,7 @@ import '../control/app_control.dart';
 import 'agent_panel.dart';
 import 'control_dialog.dart';
 import '../engine/blend.dart';
+import '../engine/compositor.dart' show rgbaBytes;
 import '../engine/magnetic_lasso.dart';
 import '../engine/paint_ops.dart' show BrushDynamics;
 import '../engine/selection.dart';
@@ -109,7 +111,7 @@ class _EditorScreenState extends State<EditorScreen> {
   static const double _headerExtent = 64.0;
 
   // Composite / selection-overlay caches
-  final CompositeFeed _composite = CompositeFeed();
+  final CompositeFeed<_Overlay> _composite = CompositeFeed();
   Future<ui.Image?>? _selectionFuture;
   int _selectionVer = -1;
   List<Offset> _antEdges = const [];
@@ -169,13 +171,12 @@ class _EditorScreenState extends State<EditorScreen> {
   Offset _lastPanLocal = Offset.zero;
   Offset? _cursorDoc;
 
-  // Transform session (move tool): drag mode 0=move, 1-4 corners,
+  // Transform (move and transform tools): drag mode 0=move, 1-4 corners,
   // 5-8 edges (top/right/bottom/left), 9=rotate handle.
   bool _spaceHeld = false;
   int _transformMode = 0;
   List<Offset> _transformStartQuad = const [];
   Offset _transformStartPointer = Offset.zero;
-  double _rotStartAngle = 0;
 
   // Crop drag: 0 move, 1..4 corners (tl, tr, br, bl), 5..8 edges
   // (top, right, bottom, left), 10 = drawing a new frame.
@@ -186,8 +187,15 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Snap lines currently in effect (for the guide lines), doc coords.
   List<double> _snapXs = const [], _snapYs = const [];
-  Future<ui.Image?>? _floatingFuture;
-  int _floatingVersion = -1;
+  Future<_Overlay?>? _overlayFuture;
+  int _overlayVersion = -1;
+
+  /// Where the frame was last: the canvas goes on drawing the pixels there
+  /// until the picture with the result is ready.
+  List<Offset> _overlayQuad = const [];
+
+  /// Which place the rotate handle has, see [_rotateHandle].
+  int _rotatePlace = 0;
 
   // Pinch state
   bool _pinching = false;
@@ -281,7 +289,30 @@ class _EditorScreenState extends State<EditorScreen> {
     widget.onClose?.call();
   }
 
+  bool _transformShown = false;
+
+  /// The canvas free of the bars while the transform tool is on.
+  Rect get _transformRect => Rect.fromLTRB(
+    _fitRect.left,
+    _fitRect.top + _barExtent,
+    _fitRect.right,
+    _fitRect.bottom,
+  ).deflate(12);
+
+  /// The transform tool starts with all its handles in reach.
+  void _showTransformFrame() {
+    final on = c.tool == ToolType.transform && c.transformActive;
+    if (on == _transformShown) return;
+    _transformShown = on;
+    if (!on || _fitRect.isEmpty) return;
+    final b = quadBounds(c.transformQuad);
+    final room = _transformRect;
+    bool seen(Offset p) => room.contains(p * c.viewScale + c.viewOffset);
+    if (!seen(b.topLeft) || !seen(b.bottomRight)) c.fitView(room);
+  }
+
   void _onControllerChanged() {
+    _showTransformFrame();
     _dirty = true;
     if (_polyTool != null && c.tool != _polyTool) _cancelPoly();
     if (mounted) setState(() {});
@@ -743,6 +774,9 @@ class _EditorScreenState extends State<EditorScreen> {
             stretch: false,
           ),
         ],
+      if (c.tool == ToolType.transform) ..._transformDockGroups(),
+      if (c.tool == ToolType.move || c.tool == ToolType.transform)
+        _maskLinkGroup(),
       if (c.tool == ToolType.cloneStamp)
         [
           _dockButton(
@@ -918,6 +952,122 @@ class _EditorScreenState extends State<EditorScreen> {
     ];
   }
 
+  List<List<StretchDockItem>> _transformDockGroups() {
+    StretchDockItem button(
+      String id,
+      IconData icon,
+      String label,
+      VoidCallback run, {
+      bool active = false,
+    }) => _dockButton(
+      'transform.$id',
+      icon,
+      label,
+      label,
+      c.transformActive ? run : null,
+      active: active,
+      small: true,
+      stretch: false,
+    );
+    return [
+      [
+        button('apply', Icons.check, 'Apply transform', _applyTransform),
+        button('cancel', Icons.close, 'Cancel transform', c.dismissTransform),
+      ],
+      [
+        for (final (mode, icon, label) in transformModes)
+          button(
+            mode.name,
+            icon,
+            mode == TransformMode.free ? 'Free transform' : label,
+            () => c.setTransformMode(mode),
+            active: c.transformMode == mode,
+          ),
+      ],
+      [
+        if (c.transformMode == TransformMode.free)
+          button(
+            'keepRatio',
+            Icons.aspect_ratio,
+            c.transformKeepRatio
+                ? 'Keep proportions: on'
+                : 'Keep proportions: off',
+            () => c.setTransformKeepRatio(!c.transformKeepRatio),
+            active: c.transformKeepRatio,
+          ),
+        button(
+          'left',
+          Icons.rotate_90_degrees_ccw,
+          'Rotate 90° left',
+          () => c.changeTransform((q) => quadRotated(q, -math.pi / 2)),
+        ),
+        button(
+          'right',
+          Icons.rotate_90_degrees_cw_outlined,
+          'Rotate 90° right',
+          () => c.changeTransform((q) => quadRotated(q, math.pi / 2)),
+        ),
+        button(
+          'flipH',
+          Icons.flip,
+          'Flip left to right',
+          () => c.changeTransform((q) => quadFlipped(q, horizontal: true)),
+        ),
+        button(
+          'flipV',
+          Icons.swap_vert,
+          'Flip upside down',
+          () => c.changeTransform((q) => quadFlipped(q, horizontal: false)),
+        ),
+        button('reset', Icons.restart_alt, 'Reset the frame', c.resetTransform),
+      ],
+    ];
+  }
+
+  /// The mask of the active layer: with the image or on its own.
+  List<StretchDockItem> _maskLinkGroup() {
+    final layer = c.activeLayer;
+    if (layer == null || layer.mask == null || !layer.hasPixels) return [];
+    StretchDockItem target(EditTarget t, IconData icon, String label) =>
+        _dockButton(
+          'maskTarget.${t.name}',
+          icon,
+          label,
+          label,
+          () => c.setEditTarget(t),
+          active: c.isEditingMask == (t == EditTarget.mask),
+          small: true,
+          stretch: false,
+        );
+    return [
+      _dockButton(
+        'maskLink',
+        layer.maskLinked ? Icons.link : Icons.link_off,
+        layer.maskLinked
+            ? 'Mask moves with the image'
+            : 'Mask is separate from the image',
+        'Mask link',
+        () => c.setMaskLinked(layer, !layer.maskLinked),
+        active: layer.maskLinked,
+        small: true,
+        stretch: false,
+      ),
+      if (!layer.maskLinked) ...[
+        target(EditTarget.pixels, Icons.image_outlined, 'Take the image only'),
+        target(EditTarget.mask, Icons.gradient, 'Take the mask only'),
+      ],
+    ];
+  }
+
+  void _applyTransform() {
+    final layer = c.activeLayer;
+    final text = layer?.kind == LayerKind.text;
+    c.applyTransform();
+    if (text && layer?.kind == LayerKind.raster) {
+      _snack('The text became pixels, undo brings it back');
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Snapping (move and crop)
 
@@ -943,18 +1093,19 @@ class _EditorScreenState extends State<EditorScreen> {
   Offset _snapMove(Offset d) {
     _snapXs = const [];
     _snapYs = const [];
-    if (!c.moveSnap || HardwareKeyboard.instance.isControlPressed) return d;
-    final b0 = c.floatingContentBounds();
-    if (b0 == null) return d;
-    final b = b0
-        .shift(quadCenter(_transformStartQuad) - c.floatingSrcRect.center)
-        .shift(d);
+    // whole pixels: moving never blurs the picture
+    Offset whole(Offset o) =>
+        Offset(o.dx.roundToDouble(), o.dy.roundToDouble());
+    if (!c.moveSnap || HardwareKeyboard.instance.isControlPressed) {
+      return whole(d);
+    }
+    final b = quadBounds(_transformStartQuad).shift(d);
     final (xs, ys) = _moveTargets ??= c.moveSnapTargets();
     final sx = _snap1([b.left, b.center.dx, b.right], xs);
     final sy = _snap1([b.top, b.center.dy, b.bottom], ys);
     if (sx != null) _snapXs = [sx.$2];
     if (sy != null) _snapYs = [sy.$2];
-    return d + Offset(sx?.$1 ?? 0, sy?.$1 ?? 0);
+    return whole(d + Offset(sx?.$1 ?? 0, sy?.$1 ?? 0));
   }
 
   (List<double>, List<double>)? _moveTargets;
@@ -1623,95 +1774,99 @@ class _EditorScreenState extends State<EditorScreen> {
                     _antsPhase,
                   ]),
                   builder: (context, _) {
-                    _composite.sync(c.doc, c.revision, live: c.liveEdit);
+                    _composite.sync(
+                      c.doc,
+                      c.revision,
+                      live: c.liveEdit,
+                      overlay: c.transformLifted ? _transformOverlay : null,
+                    );
                     if (_selectionVer != c.selectionVersion) {
                       _selectionVer = c.selectionVersion;
                       _selectionFuture = _makeSelectionImage();
                     }
-                    if (c.transformActive &&
-                        c.floatingVersion != _floatingVersion) {
-                      _floatingVersion = c.floatingVersion;
-                      _floatingFuture = _makeFloatingImage();
-                    }
+                    if (c.transformActive) _overlayQuad = c.transformQuad;
+                    final framed =
+                        c.transformActive &&
+                        (c.tool == ToolType.transform || c.transformLifted);
                     return FutureBuilder<ui.Image?>(
                       future: _selectionFuture,
                       builder: (context, selSnap) {
-                        return FutureBuilder<ui.Image?>(
-                          future: c.transformActive ? _floatingFuture : null,
-                          builder: (context, fsnap) => CustomPaint(
-                            painter: _CanvasPainter(
-                              composite: _composite.image,
-                              selectionOverlay: selSnap.data,
-                              docWidth: c.doc.width,
-                              docHeight: c.doc.height,
-                              scale: c.viewScale,
-                              offset: c.viewOffset,
-                              checkerLight: p.isDark
-                                  ? const Color(0xFF2A3547)
-                                  : const Color(0xFFC7CDD6),
-                              checkerDark: p.isDark
-                                  ? const Color(0xFF1D2735)
-                                  : const Color(0xFFAEB6C2),
-                              strokePoints: _gesture == _Gesture.brush
-                                  ? _strokePoints
-                                  : const [],
-                              strokePressures: _strokePressures,
-                              brushSize: c.brushSize,
-                              brushHardness: c.brushHardness,
-                              brushArgb: c.isEditingMask
-                                  ? (c.tool == ToolType.eraser
-                                        ? 0xFFFFFFFF
-                                        : 0xFF000000)
-                                  : c.foregroundArgb,
-                              brushOpacity: c.brushOpacity,
-                              strokeWidths: _strokeWidths,
-                              dynamics: c.brushDynamics,
-                              erase: _strokeErase,
-                              stamp: c.tool == ToolType.cloneStamp,
-                              stampPicking: c.stampNeedsSample,
-                              stampSource: c.stampSource,
-                              stampDelta: _stampDelta,
-                              lassoPoints: _gesture == _Gesture.lasso
-                                  ? _lassoPoints
-                                  : const [],
-                              polyPoints: _polyPoints,
-                              polyLive: _polyLive,
-                              polyNearStart: _polyNearStart(),
-                              rectPreview: _gesture == _Gesture.rect
-                                  ? Rect.fromPoints(
-                                      _gestureStart ?? Offset.zero,
-                                      _gestureCurrent ?? Offset.zero,
-                                    )
-                                  : null,
-                              ellipsePreview:
-                                  c.tool == ToolType.ellipseSelect &&
-                                  _gesture == _Gesture.rect,
-                              gradientStart: _gesture == _Gesture.gradient
-                                  ? _gestureStart
-                                  : null,
-                              gradientEnd: _gesture == _Gesture.gradient
-                                  ? _gestureCurrent
-                                  : null,
-                              antEdges: _antEdges,
-                              antsPhase: _antsPhase.value,
-                              cursorDoc: _cursorDoc,
-                              showBrushCursor:
-                                  c.tool == ToolType.brush ||
-                                  c.tool == ToolType.eraser ||
-                                  c.tool == ToolType.cloneStamp,
-                              floatingImage: fsnap.data,
-                              floatingSrcRect: c.floatingSrcRect,
-                              transformQuad: c.transformActive
-                                  ? c.transformQuad
-                                  : const [],
-                              transformActive: c.transformActive,
-                              accentColor: p.accent,
-                              cropRect: c.tool == ToolType.crop
-                                  ? c.cropRect
-                                  : null,
-                              snapXs: _snapXs,
-                              snapYs: _snapYs,
-                            ),
+                        return CustomPaint(
+                          painter: _CanvasPainter(
+                            composite: _composite.image,
+                            selectionOverlay: selSnap.data,
+                            docWidth: c.doc.width,
+                            docHeight: c.doc.height,
+                            scale: c.viewScale,
+                            offset: c.viewOffset,
+                            checkerLight: p.isDark
+                                ? const Color(0xFF2A3547)
+                                : const Color(0xFFC7CDD6),
+                            checkerDark: p.isDark
+                                ? const Color(0xFF1D2735)
+                                : const Color(0xFFAEB6C2),
+                            strokePoints: _gesture == _Gesture.brush
+                                ? _strokePoints
+                                : const [],
+                            strokePressures: _strokePressures,
+                            brushSize: c.brushSize,
+                            brushHardness: c.brushHardness,
+                            brushArgb: c.isEditingMask
+                                ? (c.tool == ToolType.eraser
+                                      ? 0xFFFFFFFF
+                                      : 0xFF000000)
+                                : c.foregroundArgb,
+                            brushOpacity: c.brushOpacity,
+                            strokeWidths: _strokeWidths,
+                            dynamics: c.brushDynamics,
+                            erase: _strokeErase,
+                            stamp: c.tool == ToolType.cloneStamp,
+                            stampPicking: c.stampNeedsSample,
+                            stampSource: c.stampSource,
+                            stampDelta: _stampDelta,
+                            lassoPoints: _gesture == _Gesture.lasso
+                                ? _lassoPoints
+                                : const [],
+                            polyPoints: _polyPoints,
+                            polyLive: _polyLive,
+                            polyNearStart: _polyNearStart(),
+                            rectPreview: _gesture == _Gesture.rect
+                                ? Rect.fromPoints(
+                                    _gestureStart ?? Offset.zero,
+                                    _gestureCurrent ?? Offset.zero,
+                                  )
+                                : null,
+                            ellipsePreview:
+                                c.tool == ToolType.ellipseSelect &&
+                                _gesture == _Gesture.rect,
+                            gradientStart: _gesture == _Gesture.gradient
+                                ? _gestureStart
+                                : null,
+                            gradientEnd: _gesture == _Gesture.gradient
+                                ? _gestureCurrent
+                                : null,
+                            antEdges: _antEdges,
+                            antsPhase: _antsPhase.value,
+                            cursorDoc: _cursorDoc,
+                            showBrushCursor:
+                                c.tool == ToolType.brush ||
+                                c.tool == ToolType.eraser ||
+                                c.tool == ToolType.cloneStamp,
+                            overlay: _composite.overlay,
+                            overlayQuad: _overlayQuad,
+                            frame: framed ? c.transformQuad : const [],
+                            rotateHandle: framed && c.tool == ToolType.transform
+                                ? _rotateHandle(c.transformQuad)
+                                : null,
+                            frameGrid:
+                                c.transformMode != TransformMode.free &&
+                                c.tool == ToolType.transform,
+                            accentColor: p.accent,
+                            cropRect: c.tool == ToolType.crop
+                                ? c.cropRect
+                                : null,
+                            snapXs: _snapXs,
+                            snapYs: _snapYs,
                           ),
                         );
                       },
@@ -1828,12 +1983,97 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Future<ui.Image?> _makeFloatingImage() async {
-    final f = c.floatingImage;
-    if (f == null) return null;
-    final bytes = img.encodePng(f);
-    final codec = await ui.instantiateImageCodec(bytes);
-    return (await codec.getNextFrame()).image;
+  static Future<ui.Image> _upload(Uint8List rgba, int w, int h) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
+    final descriptor = ui.ImageDescriptor.raw(
+      buffer,
+      width: w,
+      height: h,
+      pixelFormat: ui.PixelFormat.rgba8888,
+    );
+    final codec = await descriptor.instantiateCodec();
+    final frame = await codec.getNextFrame();
+    descriptor.dispose();
+    buffer.dispose();
+    return frame.image;
+  }
+
+  /// What the canvas draws itself while a transform handle is dragged.
+  Future<_Overlay?> _transformOverlay() {
+    if (_overlayVersion != c.floatingVersion || _overlayFuture == null) {
+      _overlayVersion = c.floatingVersion;
+      _overlayFuture = _makeOverlay();
+    }
+    return _overlayFuture!;
+  }
+
+  Future<_Overlay?> _makeOverlay() async {
+    final layer = c.transformSource;
+    if (layer == null) return null;
+    final frame = c.floatingSrcRect;
+    final canvas = Offset.zero & Size(c.doc.width + 0.0, c.doc.height + 0.0);
+    final floating = c.floatingImage;
+    final maskOnly = c.transformMaskOnly;
+    final mask = layer.maskEnabled || maskOnly ? layer.fullMask() : null;
+    final density = layer.maskEnabled ? layer.maskDensity : 0.0;
+    // how much of a pixel the mask hides, 0..1
+    double hidden(int v) => density * (1 - v / 255);
+
+    Uint8List? pixels;
+    var pixelsRect = canvas;
+    if (floating != null || layer.hasPixels) {
+      pixelsRect = floating == null ? canvas : frame;
+      pixels = Uint8List.fromList(rgbaBytes(floating ?? layer.image));
+      final w = pixelsRect.width.toInt();
+      final x0 = pixelsRect.left.toInt(), y0 = pixelsRect.top.toInt();
+      final baked = floating != null && c.transformMovesMask && mask != null;
+      for (var i = 0, j = 0; j < pixels.length; i++, j += 4) {
+        var a = pixels[j + 3] / 255;
+        if (baked) a *= 1 - hidden(mask.at(x0 + i % w, y0 + i ~/ w));
+        pixels[j] = (pixels[j] * a).round();
+        pixels[j + 1] = (pixels[j + 1] * a).round();
+        pixels[j + 2] = (pixels[j + 2] * a).round();
+        pixels[j + 3] = (a * 255).round();
+      }
+    }
+
+    Uint8List? hide;
+    final hideRect = maskOnly ? frame : canvas;
+    final tint = pixels == null;
+    if (mask != null && (maskOnly || !c.transformMovesMask)) {
+      final part = mask.window(
+        hideRect.left.toInt(),
+        hideRect.top.toInt(),
+        hideRect.width.toInt(),
+        hideRect.height.toInt(),
+      );
+      hide = Uint8List(part.px.length * 4);
+      for (var i = 0, j = 0; i < part.px.length; i++, j += 4) {
+        // a mask without pixels is shown as a red tint over what it hides
+        final a = tint ? 0.45 * (1 - part.px[i] / 255) : hidden(part.px[i]);
+        if (tint) hide[j] = (a * 230).round();
+        hide[j + 3] = (a * 255).round();
+      }
+    }
+    final outside = mask == null || !maskOnly || mask.outside == 255
+        ? 0.0
+        : tint
+        ? 0.45
+        : density;
+    Future<ui.Image?> image(Uint8List? bytes, Rect r) async => bytes == null
+        ? null
+        : _upload(bytes, r.width.toInt(), r.height.toInt());
+    return _Overlay(
+      frame: frame,
+      opacity: tint ? 1 : layer.opacity,
+      pixels: await image(pixels, pixelsRect),
+      pixelsRect: pixelsRect,
+      pixelsMove: floating != null,
+      hide: await image(hide, hideRect),
+      hideRect: hideRect,
+      hideMoves: maskOnly,
+      hideOutside: outside,
+    );
   }
 
   Future<ui.Image?> _makeSelectionImage() async {
@@ -1900,27 +2140,52 @@ class _EditorScreenState extends State<EditorScreen> {
     _pinchAnchorDoc = _toDoc(_pinchStartMid);
   }
 
+  /// The rotate handle and the point of the frame it is tied to: above the
+  /// frame, below it, or inside when there is no free room around.
+  (Offset, Offset) _rotateHandle(List<Offset> q) {
+    (Offset, Offset) at(int place) {
+      final below = place.isOdd;
+      final mid = below ? (q[2] + q[3]) / 2 : (q[0] + q[1]) / 2;
+      final out = mid - quadCenter(q);
+      final len = math.max(out.distance, 1e-6);
+      final far = (place >= 2 ? -48 : 44) / c.viewScale;
+      return (mid + out * (far / len), mid);
+    }
+
+    if (_gesture != _Gesture.transform) {
+      _rotatePlace = [0, 1, 2, 3].firstWhere(
+        (i) => _transformRect.contains(at(i).$1 * c.viewScale + c.viewOffset),
+        orElse: () => 2,
+      );
+    }
+    return at(_rotatePlace);
+  }
+
+  List<Offset> _handles(List<Offset> q) => [
+    ...q,
+    for (var i = 0; i < 4; i++) (q[i] + q[(i + 1) % 4]) / 2,
+    _rotateHandle(q).$1,
+  ];
+
   /// Попадание по ручкам трансформации: 9 — поворот, 1..4 — углы,
   /// 5..8 — середины рёбер (top/right/bottom/left), 0 — внутри (двиг).
   int _transformHit(Offset doc) {
     final q = c.transformQuad;
     if (q.length != 4) return -1;
-    final threshold = 28 / c.viewScale;
-    final rotPos = quadRotateHandle(q, 26 / c.viewScale);
-    if ((doc - rotPos).distance <= threshold * 1.3) return 9;
-    for (var i = 0; i < 4; i++) {
-      if ((doc - q[i]).distance <= threshold) return 1 + i;
+    final inside = pointInQuad(q, doc);
+    // a small frame keeps some room to be grabbed inside
+    final size = quadBounds(q).shortestSide * c.viewScale;
+    final reach = (inside ? math.min(28.0, size / 4) : 28.0) / c.viewScale;
+    var best = -1;
+    var near = reach;
+    for (final (i, p) in _handles(q).indexed) {
+      final d = (doc - p).distance;
+      if (d <= near) {
+        near = d;
+        best = i + 1;
+      }
     }
-    final mids = [
-      (q[0] + q[1]) / 2,
-      (q[1] + q[2]) / 2,
-      (q[2] + q[3]) / 2,
-      (q[3] + q[0]) / 2,
-    ];
-    for (var i = 0; i < 4; i++) {
-      if ((doc - mids[i]).distance <= threshold) return 5 + i;
-    }
-    return pointInQuad(q, doc) ? 0 : -1;
+    return best > 0 ? best : (inside ? 0 : -1);
   }
 
   void _beginTransformDrag(int mode, Offset doc) {
@@ -1928,103 +2193,43 @@ class _EditorScreenState extends State<EditorScreen> {
     _transformMode = mode;
     _transformStartQuad = List.of(c.transformQuad);
     _transformStartPointer = doc;
-    if (mode == 9) {
-      final center = quadCenter(c.transformQuad);
-      _rotStartAngle = math.atan2(doc.dy - center.dy, doc.dx - center.dx);
-    }
   }
 
-  double _cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
-
-  int _orient(Offset a, Offset b, Offset c) {
-    final v = _cross(b - a, c - a);
-    return v.abs() < 1e-9 ? 0 : (v > 0 ? 1 : -1);
-  }
-
-  bool _segmentsIntersect(Offset p1, Offset p2, Offset p3, Offset p4) {
-    final o1 = _orient(p1, p2, p3);
-    final o2 = _orient(p1, p2, p4);
-    final o3 = _orient(p3, p4, p1);
-    final o4 = _orient(p3, p4, p2);
-    if (o1 != o2 && o3 != o4) return true;
-    return false;
-  }
-
-  /// True if [q] (TL, TR, BR, BL) is a simple quad: opposite edges do not
-  /// cross, so the perspective warp stays well-defined.
-  bool _quadIsSimple(List<Offset> q) {
-    if (q.length != 4) return false;
-    return !_segmentsIntersect(q[0], q[1], q[2], q[3]) &&
-        !_segmentsIntersect(q[1], q[2], q[3], q[0]);
-  }
-
-  /// Новый čtyřхугольник по текущему режиму драга.
+  /// Новый четырёхугольник по текущему режиму драга.
   List<Offset> _transformedQuad(Offset doc) {
     final q = _transformStartQuad;
     final mode = _transformMode;
-    if (mode == 0) {
-      return quadTranslated(q, _snapMove(doc - _transformStartPointer));
-    }
+    final d = doc - _transformStartPointer;
+    if (mode == 0) return quadTranslated(q, _snapMove(d));
     if (mode == 9) {
       final center = quadCenter(q);
-      final a1 = math.atan2(doc.dy - center.dy, doc.dx - center.dx);
-      return quadRotated(q, a1 - _rotStartAngle);
-    }
-    if (mode >= 1 && mode <= 4) {
-      final ci = mode - 1;
-      if (c.perspectiveEnabled) {
-        final nq = List.of(q);
-        nq[ci] = doc;
-        if (!_quadIsSimple(nq)) return q; // reject self-intersecting quad
-        return nq;
+      var angle =
+          (doc - center).direction -
+          (_transformStartPointer - center).direction;
+      if (c.moveSnap) {
+        // straight and diagonal positions of the top side
+        const step = math.pi / 4;
+        final top = (q[1] - q[0]).direction;
+        final near = ((top + angle) / step).round() * step;
+        if ((top + angle - near).abs() < 0.05) angle = near - top;
       }
-      final loc = quadLocalPoint(q, doc);
-      var minU = 0.0, maxU = 1.0, minV = 0.0, maxV = 1.0;
-      if (ci == 0) {
-        minU = loc.dx;
-        minV = loc.dy;
-      } else if (ci == 1) {
-        maxU = loc.dx;
-        minV = loc.dy;
-      } else if (ci == 2) {
-        maxU = loc.dx;
-        maxV = loc.dy;
-      } else {
-        minU = loc.dx;
-        maxV = loc.dy;
-      }
-      return quadFromLocalBounds(q, minU, maxU, minV, maxV);
+      return quadRotated(q, angle);
     }
-    // Рёбра 5..8
-    final ei = mode - 5;
-    if (c.perspectiveEnabled) {
-      final nq = List.of(q);
-      final d = doc - _transformStartPointer;
-      final idxs = ei == 0
-          ? [0, 1]
-          : ei == 1
-          ? [1, 2]
-          : ei == 2
-          ? [2, 3]
-          : [3, 0];
-      for (final i in idxs) {
-        nq[i] = q[i] + d;
-      }
-      if (!_quadIsSimple(nq)) return q; // reject self-intersecting quad
-      return nq;
-    }
-    final loc = quadLocalPoint(q, doc);
-    var minU = 0.0, maxU = 1.0, minV = 0.0, maxV = 1.0;
-    if (ei == 0) {
-      minV = loc.dy;
-    } else if (ei == 1) {
-      maxU = loc.dx;
-    } else if (ei == 2) {
-      maxV = loc.dy;
-    } else {
-      minU = loc.dx;
-    }
-    return quadFromLocalBounds(q, minU, maxU, minV, maxV);
+    return quadDragged(
+          q,
+          mode,
+          d,
+          c.transformMode,
+          keepRatio: c.transformKeepRatio,
+        ) ??
+        c.transformQuad;
+  }
+
+  /// The move tool is done with every drag, the transform tool goes on
+  /// until its frame is applied.
+  void _endTransformDrag() {
+    _moveTargets = null;
+    c.tool == ToolType.transform ? c.settleTransform() : c.commitTransform();
   }
 
   void _onPointerDown(PointerDownEvent e) {
@@ -2043,7 +2248,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _pointerLocals[e.pointer] = e.localPosition;
     _pointerKinds[e.pointer] = e.kind.index;
     if (_pointerLocals.length == 2) {
-      if (_gesture == _Gesture.transform) c.commitTransform();
+      if (_gesture == _Gesture.transform) _endTransformDrag();
       _startPinch();
       return;
     }
@@ -2088,23 +2293,28 @@ class _EditorScreenState extends State<EditorScreen> {
       return;
     }
     if (c.tool == ToolType.move) {
-      if (!_editable()) return;
-      if (c.transformActive) {
-        final mode = _transformHit(doc);
-        if (mode >= 0) {
-          _beginTransformDrag(mode, doc);
-          return;
-        }
-        // Клик вне рамки — применить и начать новую трансформацию.
-        c.commitTransform();
-      }
-      if (c.beginTransform(doc)) {
+      final refusal = c.transformRefusal;
+      if (refusal != null) {
+        _snack(refusal);
+      } else if (c.beginTransform(doc)) {
         _beginTransformDrag(0, doc);
-      } else if (c.activeLayer?.kind == LayerKind.text &&
-          c.selection != null &&
-          !c.selection!.isEmpty) {
-        _snack('Rasterize the text layer to transform its selection');
       }
+      return;
+    }
+    if (c.tool == ToolType.transform) {
+      if (!c.transformActive) c.pingView(); // frames the layer if it can
+      final hit = _transformHit(doc);
+      if (hit >= 0) {
+        c.liftTransform();
+        _beginTransformDrag(hit, doc);
+        return;
+      }
+      if (!c.transformActive) {
+        _snack(c.transformRefusal ?? 'Nothing to transform here');
+      }
+      // off the frame: drag the canvas
+      _gesture = _Gesture.pan;
+      _lastPanLocal = e.localPosition;
       return;
     }
     if (c.tool == ToolType.crop) {
@@ -2210,6 +2420,7 @@ class _EditorScreenState extends State<EditorScreen> {
       case ToolType.text:
         _textDialogAt(doc);
       case ToolType.move:
+      case ToolType.transform:
       case ToolType.crop:
       case ToolType.none:
         break;
@@ -2259,7 +2470,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Forget the gesture in progress without applying it.
   void _dropGesture() {
-    if (_gesture == _Gesture.transform) c.commitTransform();
+    if (_gesture == _Gesture.transform) _endTransformDrag();
     if (_polyStartedNow) _cancelPoly();
     _gesturePointer = -1;
     _pinching = false;
@@ -2425,8 +2636,7 @@ class _EditorScreenState extends State<EditorScreen> {
       case _Gesture.magnetic:
         _magneticUp(e);
       case _Gesture.transform:
-        _moveTargets = null;
-        c.commitTransform();
+        _endTransformDrag();
       case _Gesture.crop:
         final r = c.cropRect;
         if (r != null && (r.width < 2 || r.height < 2)) {
@@ -2812,12 +3022,14 @@ class _EditorScreenState extends State<EditorScreen> {
       }
     }
     if (c.transformActive && key == LogicalKeyboardKey.enter) {
-      return handled(() => c.commitTransform());
+      return handled(_applyTransform);
     }
     if (key == LogicalKeyboardKey.escape) {
       return handled(() {
         if (c.transformActive) {
-          c.cancelTransform();
+          c.tool == ToolType.transform
+              ? c.dismissTransform()
+              : c.cancelTransform();
         } else if (c.hasSelection) {
           c.clearSelection();
         } else if (c.tool != ToolType.none) {
@@ -3252,6 +3464,96 @@ const List<_CanvasAnchor> _canvasAnchors = [
 // ---------------------------------------------------------------------------
 // Canvas painter
 
+/// A layer drawn by the canvas itself during a transform drag.
+class _Overlay {
+  _Overlay({
+    required this.frame,
+    required this.opacity,
+    required this.pixels,
+    required this.pixelsRect,
+    required this.pixelsMove,
+    required this.hide,
+    required this.hideRect,
+    required this.hideMoves,
+    required this.hideOutside,
+  });
+
+  final Rect frame;
+  final double opacity;
+
+  /// Null for a mask without pixels (adjustment): it is shown as a tint.
+  final ui.Image? pixels;
+  final Rect pixelsRect;
+  final bool pixelsMove;
+
+  /// What the mask hides (alpha), when it does not go with the pixels.
+  final ui.Image? hide;
+  final Rect hideRect;
+  final bool hideMoves;
+
+  /// How much a moving mask hides past its own area, 0..1.
+  final double hideOutside;
+
+  void paint(Canvas canvas, List<Offset> quad, Rect docRect) {
+    final h = homographyFromQuad(frame, quad);
+    final matrix = Float64List.fromList([
+      ...[h[0], h[3], 0, h[6]],
+      ...[h[1], h[4], 0, h[7]],
+      ...[0, 0, 1, 0],
+      ...[h[2], h[5], 0, h[8]],
+    ]);
+    void draw(ui.Image image, Rect to, bool moves) {
+      canvas.save();
+      if (moves) canvas.transform(matrix);
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width + 0.0, image.height + 0.0),
+        to,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      canvas.restore();
+    }
+
+    void drawHidden(Color outside) {
+      final image = hide;
+      if (image == null) return;
+      draw(image, hideRect, hideMoves);
+      if (hideOutside > 0) {
+        canvas.drawPath(
+          Path()
+            ..fillType = PathFillType.evenOdd
+            ..addRect(docRect.expandToInclude(quadBounds(quad)))
+            ..addPolygon(quad, true),
+          Paint()..color = outside.withValues(alpha: hideOutside),
+        );
+      }
+    }
+
+    final px = pixels;
+    if (px == null) {
+      canvas.save();
+      canvas.clipRect(docRect);
+      drawHidden(const Color(0xFFE60000));
+      canvas.restore();
+      return;
+    }
+    // a mask that stays covers the canvas only
+    final canvasOnly = hide != null && !hideMoves;
+    canvas.save();
+    if (canvasOnly) canvas.clipRect(docRect);
+    canvas.saveLayer(
+      null,
+      Paint()..color = Colors.white.withValues(alpha: opacity),
+    );
+    draw(px, pixelsRect, pixelsMove);
+    canvas.saveLayer(null, Paint()..blendMode = ui.BlendMode.dstOut);
+    drawHidden(Colors.black);
+    canvas.restore();
+    canvas.restore();
+    canvas.restore();
+  }
+}
+
 class _CanvasPainter extends CustomPainter {
   _CanvasPainter({
     required this.composite,
@@ -3287,10 +3589,11 @@ class _CanvasPainter extends CustomPainter {
     required this.antsPhase,
     required this.cursorDoc,
     required this.showBrushCursor,
-    required this.floatingImage,
-    required this.floatingSrcRect,
-    required this.transformQuad,
-    required this.transformActive,
+    this.overlay,
+    this.overlayQuad = const [],
+    this.frame = const [],
+    this.rotateHandle,
+    this.frameGrid = false,
     required this.accentColor,
     this.cropRect,
     this.snapXs = const [],
@@ -3336,10 +3639,18 @@ class _CanvasPainter extends CustomPainter {
   final int antsPhase;
   final Offset? cursorDoc;
   final bool showBrushCursor;
-  final ui.Image? floatingImage;
-  final Rect floatingSrcRect;
-  final List<Offset> transformQuad;
-  final bool transformActive;
+
+  /// Pixels / mask being dragged in the transform frame, and where to.
+  final _Overlay? overlay;
+  final List<Offset> overlayQuad;
+
+  /// The transform frame (empty = none); with [rotateHandle] (and the point
+  /// it is tied to) all handles are shown.
+  final List<Offset> frame;
+  final (Offset, Offset)? rotateHandle;
+
+  /// Thirds inside the frame: they show the perspective.
+  final bool frameGrid;
   final Color accentColor;
 
   /// Fills circles (centre, radius, strength) with the picture shifted by
@@ -3388,6 +3699,54 @@ class _CanvasPainter extends CustomPainter {
         ..filterQuality = FilterQuality.medium,
     );
     canvas.restore();
+  }
+
+  void _paintFrame(Canvas canvas) {
+    final q = frame;
+    final lw = 2.5 / scale;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = lw
+      ..color = accentColor;
+    final white = Paint()..color = Colors.white;
+    if (frameGrid) {
+      final h = homographyFromQuad(const Rect.fromLTWH(0, 0, 3, 3), q);
+      final thin = Paint()
+        ..strokeWidth = 1 / scale
+        ..color = accentColor.withValues(alpha: 0.7);
+      for (var i = 1.0; i < 3; i++) {
+        for (final (a, b) in [
+          (Offset(i, 0), Offset(i, 3)),
+          (Offset(0, i), Offset(3, i)),
+        ]) {
+          canvas.drawLine(applyHomography(h, a), applyHomography(h, b), thin);
+        }
+      }
+    }
+    canvas.drawPath(Path()..addPolygon(q, true), line);
+    final rotate = rotateHandle;
+    if (rotate == null) return;
+    for (final p in q) {
+      final r = Rect.fromCenter(
+        center: p,
+        width: 12 / scale,
+        height: 12 / scale,
+      );
+      canvas
+        ..drawRect(r, white)
+        ..drawRect(r, line);
+    }
+    for (var i = 0; i < 4; i++) {
+      final m = (q[i] + q[(i + 1) % 4]) / 2;
+      canvas
+        ..drawCircle(m, 5 / scale, white)
+        ..drawCircle(m, 5 / scale, line);
+    }
+    final (at, from) = rotate;
+    canvas
+      ..drawLine(from, at, line)
+      ..drawCircle(at, 9 / scale, white)
+      ..drawCircle(at, 9 / scale, line);
   }
 
   void _crosshair(Canvas canvas, Offset at) {
@@ -3460,108 +3819,19 @@ class _CanvasPainter extends CustomPainter {
       );
     }
 
-    // Transform preview: floating pixels warped by homography src->quad,
-    // plus frame and handles (all in doc coords under the view transform).
-    final fl = floatingImage;
-    if (fl != null && transformActive && transformQuad.length == 4) {
+    final over = overlay;
+    if (over != null && overlayQuad.length == 4) {
       // moved pixels may go past the canvas: show them (they are kept)
       canvas.restore();
-      canvas.save();
-      final h = homographyFromQuad(floatingSrcRect, transformQuad);
-      canvas.save();
-      canvas.transform(
-        (Matrix4.identity()..setValues(
-              h[0],
-              h[3],
-              0,
-              h[6],
-              h[1],
-              h[4],
-              0,
-              h[7],
-              0,
-              0,
-              1,
-              0,
-              h[2],
-              h[5],
-              0,
-              1,
-            ))
-            .storage,
-      );
-      canvas.drawImageRect(
-        fl,
-        Rect.fromLTWH(0, 0, fl.width.toDouble(), fl.height.toDouble()),
-        floatingSrcRect,
-        Paint()..filterQuality = FilterQuality.medium,
-      );
-      canvas.restore();
-      canvas.restore();
+      over.paint(canvas, overlayQuad, docRect);
       canvas.save();
       canvas.clipRect(docRect);
-
-      final q = transformQuad;
-      final lw = 2.5 / scale;
-      final frame = Path()..moveTo(q[0].dx, q[0].dy);
-      for (var i = 1; i < 4; i++) {
-        frame.lineTo(q[i].dx, q[i].dy);
-      }
-      frame.close();
-      canvas.drawPath(
-        frame,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = lw
-          ..color = accentColor,
-      );
-      final hs = 12 / scale;
-      for (final p in q) {
-        final r = Rect.fromCenter(center: p, width: hs, height: hs);
-        canvas.drawRect(r, Paint()..color = Colors.white);
-        canvas.drawRect(
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = lw
-            ..color = accentColor,
-        );
-      }
-      final mids = [
-        (q[0] + q[1]) / 2,
-        (q[1] + q[2]) / 2,
-        (q[2] + q[3]) / 2,
-        (q[3] + q[0]) / 2,
-      ];
-      for (final m in mids) {
-        canvas.drawCircle(m, 5 / scale, Paint()..color = Colors.white);
-        canvas.drawCircle(
-          m,
-          5 / scale,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = lw
-            ..color = accentColor,
-        );
-      }
-      final rot = quadRotateHandle(q, 26 / scale);
-      final topMid = (q[0] + q[1]) / 2;
-      canvas.drawLine(
-        topMid,
-        rot,
-        Paint()
-          ..strokeWidth = lw
-          ..color = accentColor,
-      );
-      canvas.drawCircle(rot, 9 / scale, Paint()..color = Colors.white);
-      canvas.drawCircle(
-        rot,
-        9 / scale,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = lw
-          ..color = accentColor,
-      );
+    }
+    if (frame.length == 4) {
+      canvas.restore();
+      _paintFrame(canvas);
+      canvas.save();
+      canvas.clipRect(docRect);
     }
 
     // Marching ants.

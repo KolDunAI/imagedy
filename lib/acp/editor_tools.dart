@@ -11,6 +11,7 @@ import '../engine/background.dart';
 import '../engine/blend.dart';
 import '../engine/filters.dart';
 import '../engine/selection.dart';
+import '../engine/transform_ops.dart' show quadIsConvex;
 import '../model/document.dart';
 import '../state/editor_controller.dart';
 import 'mcp_server.dart';
@@ -215,6 +216,7 @@ class _EditorTools {
     'blend': l.isGroup && l.passThrough ? 'passThrough' : l.blend.name,
     if (l.clippedToPrevious) 'clipped_to_below': true,
     if (l.mask != null) 'mask': l.maskEnabled ? 'on' : 'off',
+    if (l.mask != null && !l.maskLinked) 'mask_linked': false,
     if (l.text != null) 'text': l.text!.text,
     if (l.adjustment != null) 'adjustment': _adjustmentJson(l.adjustment!),
     if (l.children != null)
@@ -430,6 +432,9 @@ class _EditorTools {
         'blend': _enum([for (final b in BlendMode.values) b.name]),
         'clipped_to_below': _bool('Show only where the layer below has pixels'),
         'mask_enabled': _bool('Use the layer mask'),
+        'mask_linked': _bool(
+          'The mask moves and transforms with the pixels (default)',
+        ),
       },
       run: _setLayer,
     ),
@@ -587,10 +592,12 @@ class _EditorTools {
     ),
     McpTool(
       name: 'transform',
-      title: 'Move, scale, rotate',
+      title: 'Move, scale, rotate, distort',
       description:
           'Transforms the selected pixels, or the whole layer without a '
-          'selection, around their centre.',
+          'selection, around their centre. The mask goes along when it is '
+          'linked (set_layer mask_linked). With corners the content is '
+          'stretched between four points instead (perspective).',
       properties: {
         'layer_id': _layerSchema,
         'dx': _num('Move right by pixels'),
@@ -598,6 +605,11 @@ class _EditorTools {
         'scale_x': _num('1 = unchanged, negative mirrors', -20, 20),
         'scale_y': _num('1 = unchanged, negative mirrors', -20, 20),
         'rotate': _num('Degrees clockwise', -360, 360),
+        'corners': _points(
+          'New places of the top left, top right, bottom right and bottom '
+          'left corner of the content; replaces the other values',
+        ),
+        'target': _enum(['pixels', 'mask']),
       },
       run: _transform,
     ),
@@ -967,6 +979,7 @@ class _EditorTools {
       'opacity',
       'blend',
       'mask_enabled',
+      'mask_linked',
     ];
     if (properties.any(a.containsKey)) {
       c.pushHistory();
@@ -975,6 +988,9 @@ class _EditorTools {
       if (a['locked'] is bool) layer.locked = a['locked'] as bool;
       if (a['mask_enabled'] is bool) {
         layer.maskEnabled = a['mask_enabled'] as bool;
+      }
+      if (a['mask_linked'] is bool) {
+        layer.maskLinked = a['mask_linked'] as bool;
       }
       layer.opacity = opacity;
       if (blend != null) {
@@ -1259,29 +1275,52 @@ class _EditorTools {
     final sx = _d(a, 'scale_x', 1), sy = _d(a, 'scale_y', 1);
     final angle = _d(a, 'rotate', 0) * math.pi / 180;
     if (sx == 0 || sy == 0) throw const McpToolError('Scale cannot be 0.');
+    final corners = a['corners'] == null
+        ? null
+        : _pointList(a['corners'], 'corners', min: 4);
+    if (corners != null && (corners.length != 4 || !quadIsConvex(corners))) {
+      throw const McpToolError('"corners" must be four corners in order.');
+    }
     final layer = _layer(a);
-    if (layer.locked || !layer.hasPixels) {
+    final mask = a['target'] == 'mask';
+    if (mask && (layer.mask == null || layer.maskLinked && layer.hasPixels)) {
+      throw McpToolError(
+        layer.mask == null
+            ? 'The layer has no mask.'
+            : 'The mask is linked. Use set_layer with mask_linked false first.',
+      );
+    }
+    if (layer.locked || !layer.hasPixels && layer.mask == null) {
       throw McpToolError('Layer "${layer.name}" cannot be transformed.');
     }
     _activate(layer);
-    if (!c.beginTransform(_grabPoint())) {
-      throw const McpToolError(
-        'Nothing to transform: the layer has no pixels in the selection.',
+    c.setEditTarget(mask ? EditTarget.mask : EditTarget.pixels);
+    final started = c.beginTransform(_grabPoint());
+    if (!started) {
+      c.setEditTarget(EditTarget.pixels);
+      throw McpToolError(
+        c.transformRefusal ??
+            'Nothing to transform: the layer has no pixels in the selection, '
+                'or its mask is the same everywhere.',
       );
     }
-    final frame = c.floatingContentBounds() ?? c.floatingSrcRect;
+    final frame = c.floatingSrcRect;
     final centre = frame.center;
     final cosA = math.cos(angle), sinA = math.sin(angle);
-    c.setTransformQuad([
-      for (final p in c.transformQuad)
-        () {
-          final v = p - centre;
-          final x = v.dx * sx, y = v.dy * sy;
-          return centre +
-              Offset(x * cosA - y * sinA + dx, x * sinA + y * cosA + dy);
-        }(),
-    ]);
+    c.setTransformQuad(
+      corners ??
+          [
+            for (final p in c.transformQuad)
+              () {
+                final v = p - centre;
+                final x = v.dx * sx, y = v.dy * sy;
+                return centre +
+                    Offset(x * cosA - y * sinA + dx, x * sinA + y * cosA + dy);
+              }(),
+          ],
+    );
     c.commitTransform();
+    c.setEditTarget(EditTarget.pixels);
     return _layerResult(layer);
   }
 

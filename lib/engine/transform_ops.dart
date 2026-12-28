@@ -1,10 +1,8 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect;
 
 import 'package:image/image.dart' as img;
-
-import 'blend.dart';
-import 'paint_ops.dart' show pixelAt, setPx;
 
 /// Homography (3x3, row-major, h33 = 1) mapping [src] corners onto
 /// [dst] corners (TL, TR, BR, BL). Pure Dart, no Flutter GPU involved.
@@ -103,35 +101,61 @@ List<double> invertHomography(List<double> m) {
   return out;
 }
 
-int _bilinear(img.Image src, double fx, double fy, int ch) {
-  final x0 = fx.floor();
-  final y0 = fy.floor();
-  final tx = fx - x0;
-  final ty = fy - y0;
-  double at(int x, int y) {
-    final cx = x.clamp(0, src.width - 1);
-    final cy = y.clamp(0, src.height - 1);
-    final p = pixelAt(src, cx, cy);
-    return ch == 0
-        ? p.r.toDouble()
-        : ch == 1
-        ? p.g.toDouble()
-        : ch == 2
-        ? p.b.toDouble()
-        : p.a.toDouble();
-  }
+/// RGBA bytes of [image]; the image's own buffer when it is 8-bit RGBA.
+Uint8List _rgba(img.Image image) =>
+    image.format == img.Format.uint8 &&
+        image.numChannels == 4 &&
+        image.data != null
+    ? image.data!.toUint8List()
+    : image.getBytes(order: img.ChannelOrder.rgba);
 
-  final v =
-      at(x0, y0) * (1 - tx) * (1 - ty) +
-      at(x0 + 1, y0) * tx * (1 - ty) +
-      at(x0, y0 + 1) * (1 - tx) * ty +
-      at(x0 + 1, y0 + 1) * tx * ty;
-  return v.round().clamp(0, 255);
+/// How many source pixels go into one destination pixel along each axis:
+/// strong reductions average the source first, or fine detail turns into
+/// noise.
+(int, int) _reduction(List<Offset> quad, double w, double h) {
+  int k(double size, double a, double b) =>
+      (size / math.max(1.0, math.max(a, b)) + 1e-6).floor().clamp(1, 64);
+  return (
+    k(w, (quad[1] - quad[0]).distance, (quad[2] - quad[3]).distance),
+    k(h, (quad[3] - quad[0]).distance, (quad[2] - quad[1]).distance),
+  );
+}
+
+/// Averages kx × ky blocks, colours weighted by alpha.
+(Uint8List, int, int) _reduceRgba(Uint8List src, int w, int h, int kx, int ky) {
+  final ow = (w + kx - 1) ~/ kx, oh = (h + ky - 1) ~/ ky;
+  final out = Uint8List(ow * oh * 4);
+  for (var y = 0; y < oh; y++) {
+    final y1 = math.min(h, (y + 1) * ky);
+    for (var x = 0; x < ow; x++) {
+      final x1 = math.min(w, (x + 1) * kx);
+      var r = 0, g = 0, b = 0, a = 0, n = 0;
+      for (var sy = y * ky; sy < y1; sy++) {
+        for (var sx = x * kx; sx < x1; sx++) {
+          final i = (sy * w + sx) * 4;
+          final sa = src[i + 3];
+          r += src[i] * sa;
+          g += src[i + 1] * sa;
+          b += src[i + 2] * sa;
+          a += sa;
+          n++;
+        }
+      }
+      if (a == 0) continue;
+      final o = (y * ow + x) * 4;
+      out[o] = (r / a).round();
+      out[o + 1] = (g / a).round();
+      out[o + 2] = (b / a).round();
+      out[o + 3] = (a / n).round();
+    }
+  }
+  return (out, ow, oh);
 }
 
 /// Warps [src] (which covers [srcRect] in document coords) into [dst]
-/// through the homography srcRect -> [quad] (TL, TR, BR, BL), compositing
-/// normal-over onto [dst]. Destination pixels outside the quad untouched.
+/// (8-bit RGBA) through the homography srcRect -> [quad] (TL, TR, BR, BL),
+/// compositing normal-over onto [dst]. Destination pixels outside the quad
+/// stay untouched; its edges are antialiased.
 void warpPerspectiveInto(
   img.Image dst,
   img.Image src,
@@ -139,41 +163,360 @@ void warpPerspectiveInto(
   List<Offset> quad,
 ) {
   if (quad.length != 4 || src.width == 0 || src.height == 0) return;
-  final h = homographyFromQuad(srcRect, quad);
-  final hinv = invertHomography(h);
-  var minX = dst.width, minY = dst.height, maxX = 0, maxY = 0;
+  final area = _quadArea(quad);
+  if (area.abs() < 1e-6) return;
+  final m = invertHomography(homographyFromQuad(srcRect, quad));
+  var minX = double.infinity, minY = double.infinity;
+  var maxX = double.negativeInfinity, maxY = double.negativeInfinity;
   for (final p in quad) {
-    minX = math.min(minX, p.dx.floor());
-    minY = math.min(minY, p.dy.floor());
-    maxX = math.max(maxX, p.dx.ceil());
-    maxY = math.max(maxY, p.dy.ceil());
+    minX = math.min(minX, p.dx);
+    minY = math.min(minY, p.dy);
+    maxX = math.max(maxX, p.dx);
+    maxY = math.max(maxY, p.dy);
   }
-  minX = minX.clamp(0, dst.width);
-  minY = minY.clamp(0, dst.height);
-  maxX = maxX.clamp(0, dst.width);
-  maxY = maxY.clamp(0, dst.height);
-  for (var y = minY; y < maxY; y++) {
-    for (var x = minX; x < maxX; x++) {
-      final sp = applyHomography(hinv, Offset(x + 0.5, y + 0.5));
-      final fx = sp.dx - srcRect.left - 0.5;
-      final fy = sp.dy - srcRect.top - 0.5;
-      if (fx < -0.5 ||
-          fy < -0.5 ||
-          fx > src.width - 0.5 ||
-          fy > src.height - 0.5) {
-        continue;
+  final x0 = (minX - 1).floor().clamp(0, dst.width);
+  final y0 = (minY - 1).floor().clamp(0, dst.height);
+  final x1 = (maxX + 1).ceil().clamp(0, dst.width);
+  final y1 = (maxY + 1).ceil().clamp(0, dst.height);
+  // signed distance to every side, positive inside
+  final side = area > 0 ? 1.0 : -1.0;
+  final ea = List<double>.filled(4, 0);
+  final eb = List<double>.filled(4, 0);
+  final ec = List<double>.filled(4, 1e9);
+  for (var i = 0; i < 4; i++) {
+    final p = quad[i], d = quad[(i + 1) % 4] - p;
+    final len = d.distance;
+    if (len < 1e-9) continue;
+    ea[i] = -d.dy / len * side;
+    eb[i] = d.dx / len * side;
+    ec[i] = -(ea[i] * p.dx + eb[i] * p.dy);
+  }
+  final (kx, ky) = _reduction(
+    quad,
+    src.width.toDouble(),
+    src.height.toDouble(),
+  );
+  var sb = _rgba(src);
+  var sw = src.width, sh = src.height;
+  if (kx > 1 || ky > 1) (sb, sw, sh) = _reduceRgba(sb, sw, sh, kx, ky);
+  final db = _rgba(dst);
+  final left = srcRect.left, top = srcRect.top;
+  for (var y = y0; y < y1; y++) {
+    final py = y + 0.5;
+    for (var x = x0; x < x1; x++) {
+      final px = x + 0.5;
+      var cover = 1.0;
+      for (var i = 0; i < 4; i++) {
+        final d = ea[i] * px + eb[i] * py + ec[i] + 0.5;
+        if (d < cover) cover = d;
       }
-      final sampled = (
-        r: _bilinear(src, fx, fy, 0),
-        g: _bilinear(src, fx, fy, 1),
-        b: _bilinear(src, fx, fy, 2),
-        a: _bilinear(src, fx, fy, 3),
-      );
-      if (sampled.a == 0) continue;
-      final d = pixelAt(dst, x, y);
-      setPx(dst, x, y, compositePixel(d, sampled, BlendMode.normal, 1));
+      if (cover <= 1e-6) continue;
+      final w = m[6] * px + m[7] * py + m[8];
+      if (w.abs() < 1e-12) continue;
+      final fx = ((m[0] * px + m[1] * py + m[2]) / w - left) / kx - 0.5;
+      final fy = ((m[3] * px + m[4] * py + m[5]) / w - top) / ky - 0.5;
+      final ix = fx.floor(), iy = fy.floor();
+      final tx = fx - ix, ty = fy - iy;
+      final cx0 = ix.clamp(0, sw - 1), cx1 = (ix + 1).clamp(0, sw - 1);
+      final r0 = iy.clamp(0, sh - 1) * sw, r1 = (iy + 1).clamp(0, sh - 1) * sw;
+      final a = (r0 + cx0) * 4, b = (r0 + cx1) * 4;
+      final c = (r1 + cx0) * 4, d = (r1 + cx1) * 4;
+      final wa = (1 - tx) * (1 - ty) * sb[a + 3];
+      final wb = tx * (1 - ty) * sb[b + 3];
+      final wc = (1 - tx) * ty * sb[c + 3];
+      final wd = tx * ty * sb[d + 3];
+      final sum = wa + wb + wc + wd;
+      final alpha = sum * cover / 255;
+      if (alpha <= 0.5 / 255) continue;
+      final o = (y * dst.width + x) * 4;
+      final under = db[o + 3] / 255 * (1 - alpha);
+      final total = alpha + under;
+      for (var k = 0; k < 3; k++) {
+        final v =
+            (sb[a + k] * wa +
+                sb[b + k] * wb +
+                sb[c + k] * wc +
+                sb[d + k] * wd) /
+            sum;
+        db[o + k] = ((v * alpha + db[o + k] * under) / total).round();
+      }
+      db[o + 3] = (total * 255).round();
     }
   }
+}
+
+/// A grey plane at (x, y) of the document: a layer mask or a selection.
+/// Everything past its edge has the value [outside].
+class GrayPlane {
+  GrayPlane(this.px, this.x, this.y, this.w, this.h, this.outside);
+
+  GrayPlane.filled(this.x, this.y, this.w, this.h, this.outside)
+    : px = Uint8List(w * h) {
+    if (outside != 0) px.fillRange(0, px.length, outside);
+  }
+
+  final Uint8List px;
+  final int x, y, w, h;
+  final int outside;
+
+  int at(int docX, int docY) {
+    final lx = docX - x, ly = docY - y;
+    return lx < 0 || ly < 0 || lx >= w || ly >= h ? outside : px[ly * w + lx];
+  }
+
+  /// Document bounds of what differs from [outside]; null = nothing does.
+  Rect? get bounds {
+    var x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (var yy = 0; yy < h; yy++) {
+      for (var xx = 0, i = yy * w; xx < w; xx++, i++) {
+        if (px[i] == outside) continue;
+        if (xx < x0) x0 = xx;
+        if (xx > x1) x1 = xx;
+        if (yy < y0) y0 = yy;
+        y1 = yy;
+      }
+    }
+    if (x1 < 0) return null;
+    return Rect.fromLTRB(
+      x + x0 + 0.0,
+      y + y0 + 0.0,
+      x + x1 + 1.0,
+      y + y1 + 1.0,
+    );
+  }
+
+  /// The part inside (or around) the given document rectangle.
+  GrayPlane window(int nx, int ny, int nw, int nh) {
+    final out = GrayPlane.filled(nx, ny, nw, nh, outside);
+    final x0 = math.max(nx, x), x1 = math.min(nx + nw, x + w);
+    if (x1 <= x0) return out;
+    for (var yy = math.max(ny, y), e = math.min(ny + nh, y + h); yy < e; yy++) {
+      out.px.setRange(
+        (yy - ny) * nw + x0 - nx,
+        (yy - ny) * nw + x1 - nx,
+        px,
+        (yy - y) * w + x0 - x,
+      );
+    }
+    return out;
+  }
+}
+
+/// Warps the whole plane [src] through the homography [frame] -> [quad].
+/// The result covers the canvas and, up to a few canvases around it,
+/// everything that landed outside.
+GrayPlane warpGray(
+  GrayPlane src,
+  Rect frame,
+  List<Offset> quad,
+  int canvasW,
+  int canvasH,
+) {
+  final content = src.bounds;
+  if (content == null || _quadArea(quad).abs() < 1e-6) {
+    return GrayPlane.filled(0, 0, canvasW, canvasH, src.outside);
+  }
+  final fwd = homographyFromQuad(frame, quad);
+  final m = invertHomography(fwd);
+  double depth(List<double> t, Offset p) => t[6] * p.dx + t[7] * p.dy + t[8];
+  final front = depth(fwd, frame.center).sign;
+  final corners = [
+    content.topLeft,
+    content.topRight,
+    content.bottomRight,
+    content.bottomLeft,
+  ];
+  final limX = canvasW * 3, limY = canvasH * 3;
+  var x0 = 0, y0 = 0, x1 = canvasW, y1 = canvasH;
+  var kx = 1, ky = 1;
+  if (corners.every((p) => depth(fwd, p) * front > 1e-6)) {
+    final to = [for (final p in corners) applyHomography(fwd, p)];
+    for (final p in to) {
+      x0 = math.min(x0, p.dx.floor().clamp(-limX, limX + canvasW));
+      y0 = math.min(y0, p.dy.floor().clamp(-limY, limY + canvasH));
+      x1 = math.max(x1, p.dx.ceil().clamp(-limX, limX + canvasW));
+      y1 = math.max(y1, p.dy.ceil().clamp(-limY, limY + canvasH));
+    }
+    (kx, ky) = _reduction(to, content.width, content.height);
+  }
+  var sp = src.px;
+  var sw = src.w, sh = src.h;
+  if (kx > 1 || ky > 1) {
+    sw = (src.w + kx - 1) ~/ kx;
+    sh = (src.h + ky - 1) ~/ ky;
+    sp = Uint8List(sw * sh);
+    for (var y = 0; y < sh; y++) {
+      final ye = math.min(src.h, (y + 1) * ky);
+      for (var x = 0; x < sw; x++) {
+        final xe = math.min(src.w, (x + 1) * kx);
+        var sum = 0, n = 0;
+        for (var sy = y * ky; sy < ye; sy++) {
+          for (var sx = x * kx; sx < xe; sx++) {
+            sum += src.px[sy * src.w + sx];
+            n++;
+          }
+        }
+        sp[y * sw + x] = (sum / n).round();
+      }
+    }
+  }
+  final out = GrayPlane.filled(x0, y0, x1 - x0, y1 - y0, src.outside);
+  // a point behind the horizon of the perspective shows nothing
+  final seen = depth(m, applyHomography(fwd, frame.center)).sign;
+  final maxX = src.w / kx, maxY = src.h / ky;
+  for (var y = 0; y < out.h; y++) {
+    final py = y0 + y + 0.5;
+    for (var x = 0; x < out.w; x++) {
+      final px = x0 + x + 0.5;
+      final w = m[6] * px + m[7] * py + m[8];
+      if (w * seen <= 1e-9) continue;
+      final u = ((m[0] * px + m[1] * py + m[2]) / w - src.x) / kx;
+      final v = ((m[3] * px + m[4] * py + m[5]) / w - src.y) / ky;
+      if (u < 0 || v < 0 || u > maxX || v > maxY) continue;
+      final fx = u - 0.5, fy = v - 0.5;
+      final ix = fx.floor(), iy = fy.floor();
+      final tx = fx - ix, ty = fy - iy;
+      final cx0 = ix.clamp(0, sw - 1), cx1 = (ix + 1).clamp(0, sw - 1);
+      final r0 = iy.clamp(0, sh - 1) * sw, r1 = (iy + 1).clamp(0, sh - 1) * sw;
+      out.px[y * out.w + x] =
+          ((sp[r0 + cx0] * (1 - tx) + sp[r0 + cx1] * tx) * (1 - ty) +
+                  (sp[r1 + cx0] * (1 - tx) + sp[r1 + cx1] * tx) * ty)
+              .round();
+    }
+  }
+  return out;
+}
+
+double _quadArea(List<Offset> q) {
+  var s = 0.0;
+  for (var i = 0; i < 4; i++) {
+    final a = q[i], b = q[(i + 1) % 4];
+    s += a.dx * b.dy - b.dx * a.dy;
+  }
+  return s / 2;
+}
+
+/// Every corner turns the same way: only then the perspective is defined
+/// all over the quad.
+bool quadIsConvex(List<Offset> q) {
+  if (q.length != 4) return false;
+  var sign = 0.0;
+  for (var i = 0; i < 4; i++) {
+    final a = q[(i + 1) % 4] - q[i], b = q[(i + 2) % 4] - q[(i + 1) % 4];
+    final cross = a.dx * b.dy - a.dy * b.dx;
+    if (cross.abs() < 1e-3) return false;
+    if (sign == 0) sign = cross.sign;
+    if (cross.sign != sign) return false;
+  }
+  return true;
+}
+
+/// Bounding box of the quad.
+Rect quadBounds(List<Offset> q) => Rect.fromLTRB(
+  q.map((p) => p.dx).reduce(math.min),
+  q.map((p) => p.dy).reduce(math.min),
+  q.map((p) => p.dx).reduce(math.max),
+  q.map((p) => p.dy).reduce(math.max),
+);
+
+/// What dragging a handle of the transform frame does.
+enum TransformMode {
+  /// Corners and sides scale.
+  free,
+
+  /// Every corner goes where it is dragged; a side slants.
+  distort,
+
+  /// The corner next to the dragged one mirrors its movement.
+  perspective,
+}
+
+/// Handles of the transform frame: 1..4 corners (TL, TR, BR, BL),
+/// 5..8 sides (top, right, bottom, left). Returns [q] with the handle
+/// moved by [d], or null when the frame would fold over or vanish.
+List<Offset>? quadDragged(
+  List<Offset> q,
+  int handle,
+  Offset d,
+  TransformMode mode, {
+  bool keepRatio = false,
+}) {
+  final next = List.of(q);
+  final corner = handle - 1, edge = handle - 5;
+  if (mode == TransformMode.free) {
+    if (handle <= 4) {
+      final fixed = q[(corner + 2) % 4];
+      final diag = q[corner] - fixed;
+      if (keepRatio) {
+        final to = diag + d;
+        final s = (to.dx * diag.dx + to.dy * diag.dy) / diag.distanceSquared;
+        for (var i = 0; i < 4; i++) {
+          next[i] = fixed + (q[i] - fixed) * s;
+        }
+        return s < 0.01 || !quadIsConvex(next) ? null : next;
+      }
+      // stretch along both sides that meet at the opposite corner
+      final u = q[(corner + 1) % 4] - fixed, v = q[(corner + 3) % 4] - fixed;
+      final det = u.dx * v.dy - u.dy * v.dx;
+      if (det.abs() < 1e-9) return null;
+      Offset local(Offset p) => Offset(
+        (p.dx * v.dy - p.dy * v.dx) / det,
+        (u.dx * p.dy - u.dy * p.dx) / det,
+      );
+      final was = local(diag), now = local(diag + d);
+      final su = now.dx / was.dx, sv = now.dy / was.dy;
+      if (su < 0.01 || sv < 0.01) return null;
+      for (var i = 0; i < 4; i++) {
+        final l = local(q[i] - fixed);
+        next[i] = fixed + u * (l.dx * su) + v * (l.dy * sv);
+      }
+      return quadIsConvex(next) ? next : null;
+    }
+    // a side: scale away from the opposite one
+    final a = q[edge], b = q[(edge + 1) % 4];
+    final far = (q[(edge + 2) % 4] + q[(edge + 3) % 4]) / 2;
+    final axis = (a + b) / 2 - far;
+    final along = b - a;
+    final det = axis.dx * along.dy - axis.dy * along.dx;
+    if (det.abs() < 1e-9) return null;
+    final grow = (d.dx * along.dy - d.dy * along.dx) / det;
+    if (1 + grow < 0.01) return null;
+    for (var i = 0; i < 4; i++) {
+      final r = q[i] - far;
+      final t = (r.dx * along.dy - r.dy * along.dx) / det;
+      next[i] = q[i] + axis * (t * grow);
+    }
+    return quadIsConvex(next) ? next : null;
+  }
+  if (handle > 4) {
+    next[edge] += d;
+    next[(edge + 1) % 4] += d;
+  } else if (mode == TransformMode.distort) {
+    next[corner] += d;
+  } else {
+    // along the side the drag follows most; its other end mirrors
+    final odd = corner.isOdd;
+    final h = odd ? (corner + 3) % 4 : corner + 1;
+    final v = odd ? (corner + 1) % 4 : (corner + 3) % 4;
+    Offset unit(Offset p) => p.distance < 1e-9 ? Offset.zero : p / p.distance;
+    final uh = unit(q[h] - q[corner]), uv = unit(q[v] - q[corner]);
+    final dh = d.dx * uh.dx + d.dy * uh.dy, dv = d.dx * uv.dx + d.dy * uv.dy;
+    final (other, move) = dh.abs() >= dv.abs() ? (h, uh * dh) : (v, uv * dv);
+    next[corner] += move;
+    next[other] -= move;
+  }
+  return quadIsConvex(next) ? next : null;
+}
+
+/// [q] mirrored about its centre, left-right or upside down on the screen.
+List<Offset> quadFlipped(List<Offset> q, {required bool horizontal}) {
+  final c = quadBounds(q).center;
+  return [
+    for (final p in q)
+      horizontal
+          ? Offset(2 * c.dx - p.dx, p.dy)
+          : Offset(p.dx, 2 * c.dy - p.dy),
+  ];
 }
 
 Offset quadCenter(List<Offset> q) => Offset(
@@ -198,48 +541,12 @@ List<Offset> quadRotated(List<Offset> q, double angle) {
   ];
 }
 
-/// Local (u,v) of [p] in the quad frame anchored at TL with axes
-/// TR-TL and BL-TL (u,v in 0..1 across the quad at rest).
-Offset quadLocalPoint(List<Offset> q, Offset p) {
-  final ex = q[1] - q[0];
-  final ey = q[3] - q[0];
-  final det = ex.dx * ey.dy - ex.dy * ey.dx;
-  if (det.abs() < 1e-9) return const Offset(0.5, 0.5);
-  final rel = p - q[0];
-  return Offset(
-    (rel.dx * ey.dy - rel.dy * ey.dx) / det,
-    (ex.dx * rel.dy - ex.dy * rel.dx) / det,
-  );
-}
-
-/// Quad corners from local bounds in the [frame] quad's own axes.
-List<Offset> quadFromLocalBounds(
-  List<Offset> frame,
-  double minU,
-  double maxU,
-  double minV,
-  double maxV,
-) {
-  if (maxU < minU + 0.02) maxU = minU + 0.02;
-  if (maxV < minV + 0.02) maxV = minV + 0.02;
-  final ex = frame[1] - frame[0];
-  final ey = frame[3] - frame[0];
-  Offset at(double u, double v) => frame[0] + ex * u + ey * v;
-  return [at(minU, minV), at(maxU, minV), at(maxU, maxV), at(minU, maxV)];
-}
-
-/// Rotate handle position: above top-edge midpoint, away from centre.
-Offset quadRotateHandle(List<Offset> q, double distance) {
-  final topMid = (q[0] + q[1]) / 2;
-  final c = quadCenter(q);
-  var n = topMid - c;
-  final len = n.distance;
-  if (len < 1e-9) return topMid;
-  n = n * (1 / len);
-  return topMid + n * distance;
-}
-
+/// Inside the (convex) quad.
 bool pointInQuad(List<Offset> q, Offset p) {
-  final l = quadLocalPoint(q, p);
-  return l.dx >= -0.02 && l.dx <= 1.02 && l.dy >= -0.02 && l.dy <= 1.02;
+  final side = _quadArea(q).sign;
+  for (var i = 0; i < 4; i++) {
+    final e = q[(i + 1) % 4] - q[i], r = p - q[i];
+    if ((e.dx * r.dy - e.dy * r.dx) * side < 0) return false;
+  }
+  return true;
 }

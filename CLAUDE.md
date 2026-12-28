@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 196 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 220 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -192,6 +192,8 @@ Key invariants:
 - **Refine edges** (`lib/ai/edge_refiner.dart`, `lib/engine/matte.dart`): ViTMatte in two rounds: the whole edge reduced to `maxSide`, then full resolution windows on a narrower trimap; `limitByColor` removes background seen between strands. Bounded by `maxTiles` and `budget`.
 - **Generate picture** (`lib/ai/image_generator.dart`, `lib/ui/generate_dialog.dart`, Image menu, MCP tool `generate_image`): text to image on the device, on a new layer, inside the selection if there is one. `fast` = SDXS-512 (0.94 GB, one step, 512×512), `quality` = SD-Turbo (2.5 GB, 4 steps, computers only, about 9 GB of free memory). Downloaded on request from pinned Hugging Face revisions; prompts in English. The networks are loaded and released one after another inside one isolate. Real run: `test/generate_smoke_test.dart` with `GENERATE_DIR` set.
 - **Retouching** (`lib/engine/retouch.dart`): frequency separation (Image menu) makes a group Tone + Texture (Linear Light, clipped) that reproduces the original to one level; clone stamp (`ToolType.cloneStamp`, `commitCloneStroke`) shows the copied pixels inside the brush and works exactly at the touch point; floating above the finger is an opt-in switch (`BrushPrefs.aboveFinger`, off by default: the user took it for a bug). Also over MCP: `frequency_separation`, `clone_stamp`.
+- **Transform tool** (`ToolType.transform`, `lib/engine/transform_ops.dart`, `_TransformSession` in the controller): Free / Distort / Perspective on one frame. A session lasts until Apply, Cancel, another tool or any other change (`pushHistory` commits it) and is one undo step; every drag is warped from the original pixels. While a handle is dragged the layer is empty (`transformLifted`) and the canvas draws `_Overlay`. The Move tool uses the same session for a single drag. Text stays text when moved or scaled evenly, else becomes pixels.
+- **Mask link** (`PhotoLayer.maskLinked`, on by default): linked, the mask moves and transforms with the pixels; unlinked, only the picked one (`editTarget`). An adjustment's mask always moves alone. `maskExtent` keeps the mask outside the canvas like `extent`: assigning `mask` drops it, use `fullMask()` / `setFullMask()`.
 - **Pen** (`editor_screen.dart` pointer handlers, `BrushPrefs`): pressure and tilt only from a stylus (mouse and finger = full strength), pen button = sample / pick colour, other end = eraser, touches next to a pen that is down are ignored.
 - **No keyboard needed:** every action must have a touch path; do not mention shortcuts in labels.
 

@@ -60,6 +60,9 @@ enum ToolType {
   /// No tool: one-finger / left-button drag pans the view.
   none,
   move,
+
+  /// Scale, rotate, distort, perspective: a frame with handles.
+  transform,
   crop,
   brush,
   eraser,
@@ -85,7 +88,7 @@ enum ToolType {
 
   ToolGroup? get group => switch (this) {
     ToolType.none => null,
-    ToolType.move || ToolType.crop => ToolGroup.move,
+    ToolType.move || ToolType.transform || ToolType.crop => ToolGroup.move,
     ToolType.brush ||
     ToolType.eraser ||
     ToolType.cloneStamp ||
@@ -98,6 +101,7 @@ enum ToolType {
   String get label => switch (this) {
     ToolType.none => 'No tool',
     ToolType.move => 'Move / Pan',
+    ToolType.transform => 'Transform',
     ToolType.crop => 'Crop',
     ToolType.brush => 'Brush',
     ToolType.eraser => 'Eraser',
@@ -460,32 +464,57 @@ class EditorController extends ChangeNotifier {
   bool get isEditingMask =>
       editTarget == EditTarget.mask && activeLayer?.mask != null;
 
-  /// Включено ли редактирование перспективы в инструменте трансформации:
-  /// выключено — углы масштабируют прямоугольник, включено — свободный
-  /// четырёхугольник (гомография).
-  bool perspectiveEnabled = false;
+  // --- Transform session (move and transform tools) ----------------------
+  TransformMode transformMode = TransformMode.free;
 
-  void setPerspectiveEnabled(bool v) {
-    perspectiveEnabled = v;
+  void setTransformMode(TransformMode v) {
+    transformMode = v;
     notifyListeners();
   }
 
-  // --- Transform session (move/transform tool) ---------------------------
+  /// Free transform: corners keep the proportions.
+  bool transformKeepRatio = true;
+
+  void setTransformKeepRatio(bool v) {
+    transformKeepRatio = v;
+    notifyListeners();
+  }
+
+  _TransformSession? _session;
+  bool get transformActive => _session != null;
+
   /// Плавающие пиксели: вырезаны из слоя на время трансформации,
   /// живут в [floatingImage] в координатах [floatingSrcRect] документа
   /// и рисуются превью-оверлеем холста по [transformQuad].
-  img.Image? floatingImage;
-  Rect floatingSrcRect = Rect.zero;
-  List<Offset> transformQuad = const [];
-  bool transformActive = false;
-  int floatingVersion = 0;
-  String? _floatingLayerId;
-  bool _floatingWhole = false;
-  PhotoDocument? _preTransformDoc;
-  SelectionMask? _preTransformSelection;
-  List<Offset> _transformStartQuad = const [];
+  /// Null when only the mask is transformed.
+  img.Image? get floatingImage => _session?.floating;
 
-  bool get canUndo => _undoStack.isNotEmpty;
+  /// The frame before the transform; it is mapped onto [transformQuad].
+  Rect get floatingSrcRect => _session?.frame ?? Rect.zero;
+  List<Offset> transformQuad = const [];
+  int floatingVersion = 0;
+
+  /// While a handle is dragged the layer is empty and the canvas draws the
+  /// pixels itself; otherwise the layer shows the result.
+  bool get transformLifted => _session?.lifted ?? false;
+
+  /// The layer's mask follows the frame / is all that follows it.
+  bool get transformMovesMask => _session?.mask != null;
+  bool get transformMaskOnly => _session != null && _session!.floating == null;
+
+  /// The mask as it was before the transform.
+  GrayPlane? get transformMask => _session?.mask;
+
+  /// The layer as it was before the transform.
+  PhotoLayer? get transformSource => _session?.source;
+
+  String? get _floatingLayerId => _session?.source.id;
+  bool get _floatingWhole => _session?.whole ?? false;
+
+  /// What the transform tool last tried to start on (see [_keepFrame]).
+  Object? _transformTried;
+
+  bool get canUndo => _undoStack.isNotEmpty || transformChanged;
   bool get canRedo => _redoStack.isNotEmpty;
   bool get hasSelection => selection != null && !selection!.isEmpty;
 
@@ -511,6 +540,7 @@ class EditorController extends ChangeNotifier {
 
   /// Snapshot the document *before* a destructive change.
   void pushHistory() {
+    commitTransform();
     _adjustEditKey = null;
     _addUndo(_HistoryEntry(doc.cloneDeep(), selection?.clone(), _geom));
   }
@@ -518,6 +548,7 @@ class EditorController extends ChangeNotifier {
   /// Snapshot only the selection *before* it changes, so undo / redo step
   /// through selection edits too.
   void pushSelectionHistory() {
+    commitTransform();
     _adjustEditKey = null;
     _addUndo(_HistoryEntry(null, selection?.clone(), _geom));
   }
@@ -554,11 +585,21 @@ class EditorController extends ChangeNotifier {
   }
 
   void undo() {
+    if (transformActive) {
+      final changed = transformChanged;
+      cancelTransform();
+      if (changed) {
+        notifyListeners(); // the transform tool frames the layer again
+        return;
+      }
+    }
     if (_undoStack.isEmpty) return;
     _restore(_undoStack.removeLast(), _redoStack);
   }
 
   void redo() {
+    if (transformChanged) return;
+    cancelTransform();
     if (_redoStack.isEmpty) return;
     _restore(_redoStack.removeLast(), _undoStack);
   }
@@ -574,6 +615,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void setTool(ToolType t) {
+    if (t != tool) commitTransform();
     if (tool == ToolType.crop && t != ToolType.crop) cropRect = null;
     tool = t;
     if (t == ToolType.crop) startCrop();
@@ -602,6 +644,7 @@ class EditorController extends ChangeNotifier {
   /// layer becomes active when added.
   void toggleLayerSelected(String id) {
     if (doc.layerById(id) == null) return;
+    commitTransform();
     final ids = selectedIds;
     if (ids.contains(id)) {
       if (ids.length == 1) return; // keep at least one
@@ -623,6 +666,7 @@ class EditorController extends ChangeNotifier {
   void selectLayerRange(String id, List<String> order) {
     final a = order.indexOf(activeLayerId), b = order.indexOf(id);
     if (b < 0) return;
+    commitTransform();
     if (a < 0) {
       setActiveLayer(id);
       return;
@@ -736,6 +780,7 @@ class EditorController extends ChangeNotifier {
 
   void setActiveLayer(String id) {
     if (doc.layerById(id) == null) return;
+    if (id != activeLayerId) commitTransform();
     selectedLayerIds.clear();
     activeLayerId = id;
     if (doc.layerById(id)?.mask == null) editTarget = EditTarget.pixels;
@@ -1335,6 +1380,7 @@ class EditorController extends ChangeNotifier {
 
   void setEditTarget(EditTarget t) {
     if (t == EditTarget.mask && activeLayer?.mask == null) return;
+    if (t != editTarget) commitTransform();
     editTarget = t;
     notifyListeners();
   }
@@ -1342,9 +1388,20 @@ class EditorController extends ChangeNotifier {
   /// Редактировать маску слоя (делает слой активным).
   void editMaskOf(PhotoLayer layer) {
     if (layer.mask == null) return;
+    commitTransform();
     activeLayerId = layer.id;
     editTarget = EditTarget.mask;
     notifyListeners();
+  }
+
+  /// Tie the mask to the pixels (they move and transform together) or
+  /// release it: then the move and transform tools take the one that is
+  /// picked, see [editTarget].
+  void setMaskLinked(PhotoLayer layer, bool on) {
+    if (layer.maskLinked == on) return;
+    commitTransform();
+    layer.maskLinked = on;
+    notifyLayerPropertyChanged();
   }
 
   /// Добавить маску слою: белую (всё видно) или из текущего выделения.
@@ -1371,6 +1428,7 @@ class EditorController extends ChangeNotifier {
     }
     layer.mask = m;
     layer.maskEnabled = true;
+    layer.maskLinked = true;
     layer.maskDensity = 1.0;
     activeLayerId = layer.id;
     editTarget = EditTarget.mask;
@@ -1391,13 +1449,19 @@ class EditorController extends ChangeNotifier {
     final m = layer.mask;
     if (m == null) return;
     pushHistory();
-    for (var y = 0; y < m.height; y++) {
-      for (var x = 0; x < m.width; x++) {
-        final p = pixelAt(m, x, y);
-        final v = 255 - ((p.r + p.g + p.b) ~/ 3);
-        setPx(m, x, y, (r: v, g: v, b: v, a: 255));
-      }
-    }
+    final full = layer.fullMask()!;
+    layer.setFullMask(
+      GrayPlane(
+        Uint8List.fromList([for (final v in full.px) 255 - v]),
+        full.x,
+        full.y,
+        full.w,
+        full.h,
+        255 - full.outside,
+      ),
+      doc.width,
+      doc.height,
+    );
     layer.maskEnabled = true;
     layer.version++;
     _touch();
@@ -1707,89 +1771,170 @@ class EditorController extends ChangeNotifier {
 
   // --- Transform (move tool: pixels, not camera) ---------------------------
 
+  /// The transform tool frames the active layer by itself: whenever the
+  /// layer, the selection or the picture changed and nothing is framed.
+  void _keepFrame() {
+    if (_holdFrame || fillBusy || filterBusy || refineBusy) return;
+    if (_session != null && _frameOutdated) _clearTransform();
+    if (tool != ToolType.transform || transformActive) return;
+    final state = (doc, activeLayerId, revision, selectionVersion, editTarget);
+    if (state == _transformTried) return;
+    _transformTried = state;
+    _startTransform(null);
+  }
+
+  /// A frame nobody dragged yet, around a layer that was changed since.
+  bool get _frameOutdated {
+    final s = _session!;
+    if (s.lifted || transformChanged) return false;
+    final layer = doc.layerById(s.source.id);
+    return layer == null ||
+        !identical(doc, s.doc) ||
+        layer.id != activeLayerId ||
+        layer.version != s.source.version ||
+        layer.maskLinked != s.source.maskLinked ||
+        s.selectionVersion != selectionVersion;
+  }
+
+  /// Set while a transform ends inside another change: the new frame must
+  /// wait for that change.
+  bool _holdFrame = false;
+
+  /// Why the active layer cannot be transformed; null = it can.
+  String? get transformRefusal {
+    final layer = activeLayer;
+    if (layer == null) return 'Pick a layer first';
+    if (layer.locked) return 'The layer is locked';
+    if (_transformsMaskOnly(layer)) return null;
+    if (layer.isGroup) return 'Pick a layer inside the group';
+    if (layer.isAdjustment) return 'Add a mask to move or transform it';
+    if (layer.kind == LayerKind.text && hasSelection) {
+      return 'Rasterize the text or deselect first';
+    }
+    return null;
+  }
+
+  /// An adjustment has nothing else to move; elsewhere the mask goes alone
+  /// when it is not linked and is the one picked.
+  bool _transformsMaskOnly(PhotoLayer layer) =>
+      layer.mask != null &&
+      (layer.isAdjustment ||
+          (isEditingMask && (!layer.maskLinked || !layer.hasPixels)));
+
   /// Начать трансформацию: вырезать пиксели (выделения или всего слоя)
   /// в плавающий буфер. Снапшот для истории делается на коммите.
+  /// With a selection [grabDoc] must be inside it.
   bool beginTransform(Offset grabDoc) {
-    if (transformActive) return false;
-    final layer = activeLayer;
-    if (layer == null || layer.locked || !layer.hasPixels) return false;
-    final sel = selection;
-    final hasSel = sel != null && !sel.isEmpty;
-    if (hasSel) {
-      if (layer.kind == LayerKind.text) return false;
-      if (sel.alphaAt(grabDoc.dx.floor(), grabDoc.dy.floor()) == 0) {
-        return false;
-      }
+    if (transformActive) {
+      if (transformLifted || transformChanged) return false;
+      _session = null; // only framed by the transform tool so far
     }
-    // snapshot before the pixels are lifted (undo restores this)
-    _preTransformDoc = doc.cloneDeep();
-    _preTransformSelection = selection?.clone();
-    final img.Image floating;
-    final Rect srcRect;
-    if (hasSel) {
-      if (layer.kind == LayerKind.text) return false;
-      final b = sel.bounds!;
-      final gx = grabDoc.dx.floor(), gy = grabDoc.dy.floor();
-      if (sel.alphaAt(gx, gy) == 0) return false;
-      final fw = b.width.ceil(), fh = b.height.ceil();
-      floating = img.Image(width: fw, height: fh, numChannels: 4);
-      for (var y = b.top.floor(); y < b.bottom.ceil(); y++) {
-        for (var x = b.left.floor(); x < b.right.ceil(); x++) {
-          final m = sel.alphaAt(x, y);
-          if (m == 0) continue;
-          final p = pixelAt(layer.image, x, y);
-          if (p.a == 0) continue;
-          setPx(floating, x - b.left.floor(), y - b.top.floor(), (
-            r: p.r,
-            g: p.g,
-            b: p.b,
-            a: (p.a * m / 255).round(),
-          ));
-          setPx(layer.image, x, y, (
-            r: p.r,
-            g: p.g,
-            b: p.b,
-            a: (p.a * (255 - m) / 255).round(),
-          ));
-        }
-      }
-      srcRect = b;
-      _floatingWhole = false;
+    if (!_startTransform(grabDoc)) return false;
+    liftTransform();
+    return true;
+  }
+
+  bool _startTransform(Offset? grab) {
+    final layer = activeLayer;
+    if (layer == null || transformRefusal != null) return false;
+    final maskOnly = _transformsMaskOnly(layer);
+    final sel = !maskOnly && hasSelection ? selection! : null;
+    if (sel != null &&
+        grab != null &&
+        sel.alphaAt(grab.dx.floor(), grab.dy.floor()) == 0) {
+      return false;
+    }
+    img.Image? floating;
+    (img.Image, int, int)? rest;
+    GrayPlane? mask;
+    final Rect frame;
+    if (maskOnly) {
+      mask = layer.fullMask()!;
+      final b = mask.bounds;
+      if (b == null) return false; // the same everywhere: nothing to move
+      frame = b;
     } else {
       // The whole layer, off-canvas pixels included, so moving it never
       // loses what is past the edge.
       final (full, fx, fy) = layer.fullPixels();
-      srcRect = Rect.fromLTWH(
-        fx.toDouble(),
-        fy.toDouble(),
-        full.width.toDouble(),
-        full.height.toDouble(),
+      var part = full;
+      var px = fx, py = fy;
+      if (sel != null) {
+        final b = sel.bounds!;
+        px = b.left.floor();
+        py = b.top.floor();
+        part = img.Image(
+          width: b.right.ceil() - px,
+          height: b.bottom.ceil() - py,
+          numChannels: 4,
+        );
+        final left = img.Image.from(full);
+        for (var y = 0; y < part.height; y++) {
+          for (var x = 0; x < part.width; x++) {
+            final m = sel.alphaAt(px + x, py + y);
+            if (m == 0) continue;
+            final p = pixelAt(layer.image, px + x, py + y);
+            if (p.a == 0) continue;
+            final a = (p.a * m / 255).round();
+            setPx(part, x, y, (r: p.r, g: p.g, b: p.b, a: a));
+            setPx(left, px + x - fx, py + y - fy, (
+              r: p.r,
+              g: p.g,
+              b: p.b,
+              a: p.a - a,
+            ));
+          }
+        }
+        rest = (left, fx, fy);
+      }
+      final b = alphaBounds(part);
+      if (b == null) return false;
+      frame = b.shift(Offset(px.toDouble(), py.toDouble()));
+      floating = cropWindow(
+        part,
+        px,
+        py,
+        frame.left.toInt(),
+        frame.top.toInt(),
+        frame.width.toInt(),
+        frame.height.toInt(),
       );
-      floating = img.Image.from(full);
-      layer.image = img.Image(
-        width: doc.width,
-        height: doc.height,
-        numChannels: 4,
-      );
-      layer.extent = null;
-      layer.extentX = layer.extentY = 0;
-      _floatingWhole = true;
+      if (layer.maskLinked) mask = layer.fullMask();
     }
-    floatingImage = floating;
-    floatingSrcRect = srcRect;
-    transformQuad = [
-      Offset(srcRect.left, srcRect.top),
-      Offset(srcRect.right, srcRect.top),
-      Offset(srcRect.right, srcRect.bottom),
-      Offset(srcRect.left, srcRect.bottom),
-    ];
-    _transformStartQuad = List.of(transformQuad);
-    _floatingLayerId = layer.id;
+    // snapshot before the pixels are lifted (undo restores this)
+    final before = doc.cloneDeep();
+    _session = _TransformSession(
+      doc: doc,
+      selectionVersion: selectionVersion,
+      before: before,
+      source: before.layerById(layer.id)!,
+      selection: selection?.clone(),
+      whole: sel == null,
+      frame: frame,
+      floating: floating,
+      rest: rest,
+      mask: mask,
+    );
+    transformQuad = _session!.startQuad;
     floatingVersion++;
-    transformActive = true;
-    layer.version++;
-    _touch();
     return true;
+  }
+
+  /// A drag begins: take the pixels out of the layer.
+  void liftTransform() {
+    final s = _session;
+    final layer = doc.layerById(_floatingLayerId ?? '');
+    if (s == null || s.lifted || layer == null) return;
+    s.lifted = true;
+    if (layer.hasPixels) _setRest(layer, s);
+    _touch();
+  }
+
+  void _setRest(PhotoLayer layer, _TransformSession s) {
+    final (rest, x, y) =
+        s.rest ??
+        (img.Image(width: doc.width, height: doc.height, numChannels: 4), 0, 0);
+    layer.setFullPixels(rest, x, y, doc.width, doc.height);
   }
 
   void setTransformQuad(List<Offset> q) {
@@ -1798,76 +1943,226 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get _transformChanged {
-    if (transformQuad.length != 4 || _transformStartQuad.length != 4) {
-      return false;
+  /// A drag ends: put the pixels into the layer where the frame is now.
+  /// They are always taken from the original, so any number of drags costs
+  /// no quality.
+  void settleTransform() {
+    final s = _session;
+    final layer = doc.layerById(_floatingLayerId ?? '');
+    if (s == null || layer == null || !s.lifted) return;
+    s.lifted = false;
+    if (!transformChanged) {
+      _putBack(layer, s.source);
+      _touch();
+      return;
     }
-    for (var i = 0; i < 4; i++) {
-      if ((transformQuad[i] - _transformStartQuad[i]).distance > 0.01) {
-        return true;
+    final floating = s.floating;
+    if (layer.hasPixels) {
+      if (floating == null) {
+        final (full, x, y) = s.source.fullPixels();
+        layer.setFullPixels(full, x, y, doc.width, doc.height);
+      } else {
+        _setRest(layer, s);
+        _warpIntoLayer(layer, floating, s.frame, transformQuad);
       }
+    }
+    final mask = s.mask;
+    if (mask != null) {
+      var next = warpGray(mask, s.frame, transformQuad, doc.width, doc.height);
+      final sel = s.selection;
+      if (!s.whole && sel != null) {
+        // only the selected part of the mask went along
+        final moved = _warpSelection(sel);
+        final here = mask.window(0, 0, doc.width, doc.height);
+        for (var i = 0; i < here.px.length; i++) {
+          final a = moved.px[i];
+          if (a == 0) continue;
+          here.px[i] =
+              ((next.at(i % doc.width, i ~/ doc.width) * a +
+                          here.px[i] * (255 - a)) /
+                      255)
+                  .round();
+        }
+        final kept = mask.window(mask.x, mask.y, mask.w, mask.h);
+        for (var y = 0; y < doc.height; y++) {
+          final at = (y - kept.y) * kept.w - kept.x;
+          kept.px.setRange(at, at + doc.width, here.px, y * doc.width);
+        }
+        next = kept;
+      }
+      layer.setFullMask(next, doc.width, doc.height);
+    }
+    layer.version++;
+    _touch();
+  }
+
+  /// The selection carried along with the frame, canvas-sized.
+  GrayPlane _warpSelection(SelectionMask sel) => warpGray(
+    GrayPlane(sel.alpha, 0, 0, sel.width, sel.height, 0),
+    floatingSrcRect,
+    transformQuad,
+    doc.width,
+    doc.height,
+  ).window(0, 0, doc.width, doc.height);
+
+  void _putBack(PhotoLayer layer, PhotoLayer source) {
+    final copy = source.cloneDeep();
+    layer
+      ..image = copy.image
+      ..extent = copy.extent
+      ..extentX = copy.extentX
+      ..extentY = copy.extentY
+      ..mask = copy.mask
+      ..maskExtent = copy.maskExtent
+      ..maskExtentX = copy.maskExtentX
+      ..maskExtentY = copy.maskExtentY
+      ..maskOutside = copy.maskOutside
+      ..version += 1;
+  }
+
+  /// The "Apply" button: done with the transform tool.
+  void applyTransform() {
+    commitTransform();
+    setTool(ToolType.move);
+  }
+
+  /// The "Cancel" button: the layer stays as it was.
+  void dismissTransform() {
+    cancelTransform();
+    setTool(ToolType.move);
+  }
+
+  /// Rotate, mirror or reset the frame of the transform tool.
+  void changeTransform(List<Offset> Function(List<Offset> quad) change) {
+    final s = _session;
+    if (s == null) return;
+    s.lifted = true;
+    transformQuad = change(transformQuad);
+    settleTransform();
+  }
+
+  void resetTransform() {
+    final s = _session;
+    if (s != null) changeTransform((_) => s.startQuad);
+  }
+
+  bool get transformChanged {
+    final s = _session;
+    if (s == null) return false;
+    final start = s.startQuad;
+    for (var i = 0; i < 4; i++) {
+      if ((transformQuad[i] - start[i]).distance > 0.01) return true;
     }
     return false;
   }
 
   void _clearTransform() {
-    floatingImage = null;
+    _session = null;
     transformQuad = const [];
-    transformActive = false;
-    _floatingLayerId = null;
-    _floatingWhole = false;
-    _preTransformDoc = null;
-    _preTransformSelection = null;
-    _transformStartQuad = const [];
+    _transformTried = null;
   }
 
-  /// Применить трансформацию: варп плавающих пикселей в слой
-  /// (+ маску целиком-слоевого перемещения, + сдвиг данных текста).
+  /// Применить трансформацию: один шаг отмены на всю сессию.
   void commitTransform() {
-    if (!transformActive) return;
-    final layer = doc.layerById(_floatingLayerId ?? '');
-    final floating = floatingImage;
-    if (layer != null && floating != null && !layer.locked) {
-      _warpIntoLayer(layer, floating, floatingSrcRect, transformQuad);
-      if (_floatingWhole) {
-        final oldMask = layer.mask;
-        if (oldMask != null) {
-          final nm = img.Image(
-            width: doc.width,
-            height: doc.height,
-            numChannels: 4,
-          );
-          warpPerspectiveInto(nm, oldMask, floatingSrcRect, transformQuad);
-          layer.mask = nm;
-        }
-        if (layer.kind == LayerKind.text && layer.text != null) {
-          final d = transformQuad[0] - floatingSrcRect.topLeft;
-          layer.text!.x += d.dx;
-          layer.text!.y += d.dy;
-        }
-      }
-      layer.version++;
-      SelectionMask? voids;
-      if (_transformChanged && _preTransformDoc != null) {
-        _addUndo(
-          _HistoryEntry(_preTransformDoc!, _preTransformSelection, _geom),
-        );
-        if (_floatingWhole) {
-          _geom = _Geom(_geom, layer.id, floatingSrcRect, transformQuad);
-        }
-        if (fillVoidsAfterTransform && layer.kind == LayerKind.raster) {
-          final before = _preTransformDoc!.layerById(layer.id)?.image;
-          if (before != null) voids = _voids(before, layer.image);
-        }
-      }
+    if (_session == null) return;
+    _holdFrame = true;
+    try {
+      _commitTransform(_session!);
+    } finally {
+      _holdFrame = false;
+    }
+  }
+
+  void _commitTransform(_TransformSession s) {
+    settleTransform();
+    final layer = doc.layerById(s.source.id);
+    if (layer == null || !transformChanged) {
       _clearTransform();
-      _touch();
-      if (voids != null) {
-        _aiFillLayer(layer, voids, useComposite: false, record: false);
-      }
+      notifyListeners();
       return;
     }
+    _adjustEditKey = null;
+    _addUndo(_HistoryEntry(s.before, s.selection, _geom));
+    SelectionMask? voids;
+    if (s.floating != null) {
+      if (s.whole) {
+        _geom = _Geom(_geom, layer.id, s.frame, transformQuad);
+      } else {
+        final moved = _warpSelection(s.selection!);
+        final next = SelectionMask(doc.width, doc.height, moved.px);
+        selection = next.isEmpty ? null : next;
+        selectionVersion++;
+      }
+      if (layer.kind == LayerKind.text) _transformText(layer, s);
+      if (fillVoidsAfterTransform && layer.kind == LayerKind.raster) {
+        voids = _voids(s.source.image, layer.image);
+      }
+    }
     _clearTransform();
+    _touch();
+    if (voids != null) {
+      _aiFillLayer(layer, voids, useComposite: false, record: false);
+    }
+  }
+
+  /// Moved or evenly scaled text stays text, anything else becomes pixels.
+  void _transformText(PhotoLayer layer, _TransformSession s) {
+    final data = layer.text;
+    if (data == null) return;
+    final q = transformQuad, r = s.frame;
+    final scale = (q[1].dx - q[0].dx) / r.width;
+    final even =
+        scale > 0 &&
+        [
+          for (final (i, p) in s.startQuad.indexed)
+            (q[i] - q[0] - (p - r.topLeft) * scale).distance,
+        ].every((d) => d < 0.5);
+    if (!even) {
+      layer
+        ..kind = LayerKind.raster
+        ..text = null;
+      return;
+    }
+    final at = q[0] + (Offset(data.x, data.y) - r.topLeft) * scale;
+    data
+      ..x = at.dx
+      ..y = at.dy;
+    if ((scale - 1).abs() < 1e-3) return;
+    data.fontSize *= scale;
+    _sharpenText(layer, quadBounds(q));
+  }
+
+  /// Draw scaled text again at its new size, unless it would wrap
+  /// differently there.
+  Future<void> _sharpenText(PhotoLayer layer, Rect expected) async {
+    final image = layer.image;
+    final data = layer.text!.clone();
+    final img.Image drawn;
+    try {
+      drawn = await renderTextImage(data);
+    } catch (_) {
+      return; // the scaled pixels stay
+    }
+    final b = alphaBounds(drawn);
+    if (_disposed ||
+        b == null ||
+        !identical(layer.image, image) ||
+        !identical(doc.layerById(layer.id), layer) ||
+        layer.extent != null) {
+      return;
+    }
+    final tol = 2 + 0.03 * math.max(expected.width, expected.height);
+    if ((b.topLeft - expected.topLeft).distance > tol ||
+        (b.bottomRight - expected.bottomRight).distance > tol) {
+      return;
+    }
+    // while it is framed the frame holds the old pixels
+    if (_floatingLayerId == layer.id) {
+      if (transformChanged || transformLifted) return;
+      _clearTransform();
+    }
+    layer.image = drawn;
+    layer.version++;
     _touch();
   }
 
@@ -1916,23 +2211,18 @@ class EditorController extends ChangeNotifier {
     layer.setFullPixels(dst, x0, y0, doc.width, doc.height);
   }
 
-  /// Отменить трансформацию: вернуть пиксели на исходный четырёхугольник,
+  /// Отменить трансформацию: вернуть слой как был,
   /// историю не трогаем (снапшот так и не попал в стек).
   void cancelTransform() {
-    if (!transformActive) return;
-    final layer = doc.layerById(_floatingLayerId ?? '');
-    final floating = floatingImage;
-    if (layer != null && floating != null) {
-      _warpIntoLayer(layer, floating, floatingSrcRect, [
-        Offset(floatingSrcRect.left, floatingSrcRect.top),
-        Offset(floatingSrcRect.right, floatingSrcRect.top),
-        Offset(floatingSrcRect.right, floatingSrcRect.bottom),
-        Offset(floatingSrcRect.left, floatingSrcRect.bottom),
-      ]);
-      layer.version++;
-    }
+    final s = _session;
+    if (s == null) return;
+    final layer = doc.layerById(s.source.id);
+    final touched = s.lifted || transformChanged;
+    if (layer != null && touched) _putBack(layer, s.source);
     _clearTransform();
-    _touch();
+    _holdFrame = true;
+    touched ? _touch() : notifyListeners();
+    _holdFrame = false;
   }
 
   // --- Selection -----------------------------------------------------------
@@ -2009,6 +2299,7 @@ class EditorController extends ChangeNotifier {
 
   void clearSelection({bool notify = true, bool record = true}) {
     if (record && selection != null) pushSelectionHistory();
+    commitTransform();
     selection = null;
     selectionVersion++;
     if (notify) notifyListeners();
@@ -2769,15 +3060,6 @@ class EditorController extends ChangeNotifier {
     return (xs, ys);
   }
 
-  /// Bounds of the filled pixels being moved (the floating buffer), in
-  /// its own source rect coordinates; null when nothing is floating.
-  Rect? floatingContentBounds() {
-    final f = floatingImage;
-    if (f == null) return null;
-    final b = alphaBounds(f);
-    return b?.shift(floatingSrcRect.topLeft);
-  }
-
   /// Load the fill network in the background (no-op in tests / without
   /// the model).
   void warmUpAiFill() {
@@ -3061,7 +3343,9 @@ class EditorController extends ChangeNotifier {
   /// AI work may end after the editor was closed.
   @override
   void notifyListeners() {
-    if (!_disposed) super.notifyListeners();
+    if (_disposed) return;
+    _keepFrame();
+    super.notifyListeners();
   }
 
   @override
@@ -3105,6 +3389,51 @@ class _HistoryEntry {
   final PhotoDocument? doc;
   final SelectionMask? selection;
   final _Geom geom;
+}
+
+/// A layer, its selected part or its mask in the transform frame.
+class _TransformSession {
+  _TransformSession({
+    required this.doc,
+    required this.selectionVersion,
+    required this.before,
+    required this.source,
+    required this.selection,
+    required this.whole,
+    required this.frame,
+    required this.floating,
+    required this.rest,
+    required this.mask,
+  });
+
+  final PhotoDocument doc;
+  final int selectionVersion;
+
+  /// The document before it, and the layer in it.
+  final PhotoDocument before;
+  final PhotoLayer source;
+  final SelectionMask? selection;
+
+  /// The whole layer, not only what is selected.
+  final bool whole;
+  final Rect frame;
+
+  /// The pixels in [frame]; null = the mask goes alone.
+  final img.Image? floating;
+
+  /// What stays in the layer; null = nothing.
+  final (img.Image, int, int)? rest;
+
+  /// The mask, when it goes along.
+  final GrayPlane? mask;
+  bool lifted = false;
+
+  List<Offset> get startQuad => [
+    frame.topLeft,
+    frame.topRight,
+    frame.bottomRight,
+    frame.bottomLeft,
+  ];
 }
 
 /// One step of the layers' geometry: [layerId] was transformed from

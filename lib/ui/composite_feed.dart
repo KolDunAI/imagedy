@@ -15,11 +15,16 @@ import '../model/document.dart';
 /// the canvas follows as fast as it can instead of waiting for a pause.
 /// While a value is dragged ([sync] with `live`) a big document is drawn
 /// smaller, to keep up with the finger; the full picture follows at the end.
-class CompositeFeed extends ChangeNotifier {
+class CompositeFeed<T extends Object> extends ChangeNotifier {
   final _preview = PreviewCompositor();
 
   ui.Image? get image => _image;
   ui.Image? _image;
+
+  /// What is drawn over [image] because the document lacked it when the
+  /// picture was made (a layer being transformed); changes with [image].
+  T? get overlay => _overlay;
+  T? _overlay;
 
   int _revision = -1;
   bool _reduced = false;
@@ -34,17 +39,28 @@ class CompositeFeed extends ChangeNotifier {
 
   /// Starts a new picture when [image] is out of date and none is being
   /// made. Call it on every change; listeners hear when one is ready.
-  void sync(PhotoDocument doc, int revision, {bool live = false}) {
+  void sync(
+    PhotoDocument doc,
+    int revision, {
+    bool live = false,
+    Future<T?> Function()? overlay,
+  }) {
     if (_busy || (_revision == revision && (live || !_reduced))) return;
     _busy = true;
-    _make(doc, revision, live);
+    _make(doc, revision, live, overlay);
   }
 
-  Future<void> _make(PhotoDocument doc, int revision, bool live) async {
+  Future<void> _make(
+    PhotoDocument doc,
+    int revision,
+    bool live,
+    Future<T?> Function()? overlay,
+  ) async {
     _revision = revision;
     final step = live ? math.sqrt(_fullMs / _liveMs).ceil().clamp(1, 4) : 1;
     _reduced = step > 1;
     try {
+      final over = overlay?.call();
       final clock = Stopwatch()..start();
       final flat = _preview.render(doc, step);
       _fullMs = clock.elapsedMicroseconds / 1000 * step * step;
@@ -59,6 +75,7 @@ class CompositeFeed extends ChangeNotifier {
       );
       final codec = await descriptor.instantiateCodec();
       final frame = await codec.getNextFrame();
+      final nextOverlay = await over;
       codec.dispose();
       descriptor.dispose();
       buffer.dispose();
@@ -68,6 +85,7 @@ class CompositeFeed extends ChangeNotifier {
       }
       final old = _image;
       _image = frame.image;
+      _overlay = nextOverlay;
       // the canvas still holds the old one until it is rebuilt
       if (old != null) {
         SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());

@@ -608,6 +608,14 @@ class LayerDockState extends State<LayerDock> {
                     () => c.setMaskEnabled(l, !l.maskEnabled),
                   ),
                   _button(
+                    l.maskLinked ? Icons.link : Icons.link_off,
+                    l.maskLinked
+                        ? 'Unlink mask (move and transform it separately)'
+                        : 'Link mask (moves and transforms with the image)',
+                    () => c.setMaskLinked(l, !l.maskLinked),
+                    active: l.maskLinked,
+                  ),
+                  _button(
                     Icons.invert_colors,
                     'Invert mask',
                     () => c.invertLayerMask(l),
