@@ -10,18 +10,18 @@ import 'glass.dart' show GlassScope;
 ///
 /// Пока блок пересекает край, он раскладывается уже — ровно по видимой
 /// части, поэтому его скруглённый конец остаётся целым, а подпись уходит в
-/// прозрачность. Когда не помещается и значок ([minWidth]), блок с анимацией
-/// сливается со стенкой контейнера, как капля; при обратной прокрутке
-/// вытекает из неё.
+/// прозрачность. От [minWidth] (кружок со значком) и до нуля блок каплей
+/// перетекает в стенку контейнера. Всё привязано к прокрутке: блок всегда
+/// занимает ровно оставшееся место, пустоты у края не бывает.
 ///
 /// Работает внутри ленивого горизонтального списка (`ListView`). Место блока
 /// в списке не меняется, поэтому прокрутка не дёргается. Ребёнок должен
 /// уметь сужаться до [minWidth] (`GlassButton` с `labelOverflow: fade`).
-class EdgeMelt extends StatefulWidget {
+class EdgeMelt extends StatelessWidget {
   const EdgeMelt({
     super.key,
     required this.viewportExtent,
-    required this.minWidth,
+    this.minWidth = 44,
     required this.color,
     this.inset = 6,
     required this.child,
@@ -30,7 +30,7 @@ class EdgeMelt extends StatefulWidget {
   /// Ширина видимой области списка (из `LayoutBuilder`).
   final double viewportExtent;
 
-  /// Наименьшая ширина, при которой значок ещё помещается.
+  /// Ширина, с которой блок начинает сливаться со стенкой.
   final double minWidth;
 
   /// Цвет капли — заливка блока.
@@ -41,79 +41,40 @@ class EdgeMelt extends StatefulWidget {
   final Widget child;
 
   @override
-  State<EdgeMelt> createState() => _EdgeMeltState();
-}
-
-class _EdgeMeltState extends State<EdgeMelt>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _melt = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-  );
-  ScrollPosition? _position;
-  bool _still = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _position = Scrollable.of(context).position;
-    _still =
-        MediaQuery.disableAnimationsOf(context) || GlassScope.lightOf(context);
-  }
-
-  @override
-  void dispose() {
-    _melt.dispose();
-    super.dispose();
-  }
-
-  void _onFits(bool fits, bool animate) {
-    if (!mounted) return;
-    final to = fits ? 0.0 : 1.0;
-    if (!animate || _still) {
-      _melt.value = to;
-    } else {
-      _melt.animateTo(to, curve: Curves.easeInOut);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) => _EdgeMeltBox(
-    position: _position!,
-    melt: _melt,
-    viewportExtent: widget.viewportExtent,
-    minWidth: widget.minWidth,
-    inset: widget.inset,
-    color: widget.color,
-    onFits: _onFits,
-    child: widget.child,
+    position: Scrollable.of(context).position,
+    viewportExtent: viewportExtent,
+    minWidth: minWidth,
+    inset: inset,
+    color: color,
+    dark: GlassScope.paletteOf(context).isDark,
+    child: child,
   );
 }
 
 class _EdgeMeltBox extends SingleChildRenderObjectWidget {
   const _EdgeMeltBox({
     required this.position,
-    required this.melt,
     required this.viewportExtent,
     required this.minWidth,
     required this.inset,
     required this.color,
-    required this.onFits,
+    required this.dark,
     super.child,
   });
 
   final ScrollPosition position;
-  final Animation<double> melt;
   final double viewportExtent, minWidth, inset;
   final Color color;
-  final void Function(bool fits, bool animate) onFits;
+  final bool dark;
 
   @override
   RenderEdgeMelt createRenderObject(BuildContext context) =>
-      RenderEdgeMelt(position, melt, onFits)
+      RenderEdgeMelt(position)
         ..viewportExtent = viewportExtent
         ..minWidth = minWidth
         ..inset = inset
+        ..dark = dark
         ..color = color;
 
   @override
@@ -123,13 +84,14 @@ class _EdgeMeltBox extends SingleChildRenderObjectWidget {
       ..viewportExtent = viewportExtent
       ..minWidth = minWidth
       ..inset = inset
+      ..dark = dark
       ..color = color
       ..checkAfterFrame();
   }
 }
 
 class RenderEdgeMelt extends RenderProxyBox {
-  RenderEdgeMelt(this._position, this._melt, this._onFits);
+  RenderEdgeMelt(this._position);
 
   ScrollPosition _position;
   set position(ScrollPosition v) {
@@ -141,9 +103,8 @@ class RenderEdgeMelt extends RenderProxyBox {
     _position = v;
   }
 
-  final Animation<double> _melt;
-  final void Function(bool fits, bool animate) _onFits;
-  double viewportExtent = 0, minWidth = 48, inset = 6;
+  double viewportExtent = 0, minWidth = 44, inset = 6;
+  bool dark = false;
   Color _color = const Color(0x00000000);
   set color(Color v) {
     if (v == _color) return;
@@ -154,12 +115,6 @@ class RenderEdgeMelt extends RenderProxyBox {
   /// Сколько срезано слева и справа — с этим разложен ребёнок.
   double _cutLeft = 0, _cutRight = 0;
 
-  /// Стенки контейнера в координатах блока.
-  double _wallLeft = 0, _wallRight = 0;
-
-  /// За какую сторону блок уходил последним.
-  bool _atLeft = false;
-  bool? _fits;
   bool _scheduled = false;
   final _opacity = LayerHandle<OpacityLayer>();
 
@@ -167,14 +122,12 @@ class RenderEdgeMelt extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _position.addListener(_check);
-    _melt.addListener(markNeedsPaint);
     checkAfterFrame();
   }
 
   @override
   void detach() {
     _position.removeListener(_check);
-    _melt.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -217,18 +170,6 @@ class RenderEdgeMelt extends RenderProxyBox {
     final x = start - _position.pixels;
     final left = math.max(0.0, inset - x);
     final right = math.max(0.0, x + size.width - (viewportExtent - inset));
-    // Блок, который целиком помещается, может чуть заходить на зазор.
-    final fits =
-        size.width - left - right >= math.min(minWidth, size.width) - 4;
-    _wallLeft = -x;
-    _wallRight = viewportExtent - x;
-    if (left > 0 || right > 0) _atLeft = left > 0;
-    if (_melt.value > 0 && _melt.value < 1) markNeedsPaint();
-    if (fits != _fits) {
-      final first = _fits == null;
-      _fits = fits;
-      _onFits(fits, !first);
-    }
     if (left != _cutLeft || right != _cutRight) {
       _cutLeft = left;
       _cutRight = right;
@@ -252,29 +193,28 @@ class RenderEdgeMelt extends RenderProxyBox {
     }
   }
 
+  bool get _atLeft => _cutLeft > 0;
+
+  /// Слияние: 0 — блок целый, 1 — весь ушёл в стенку.
+  double get _t {
+    final room = size.width - _cutLeft - _cutRight;
+    return (1 - room / math.min(minWidth, size.width)).clamp(0.0, 1.0);
+  }
+
   /// Левый край ребёнка: блок прижат к той стороне, за которую уходит.
   double get _childX {
     if (_cutLeft <= 0 && _cutRight <= 0) return 0;
     return _atLeft ? _cutLeft : size.width - _cutRight - child!.size.width;
   }
 
-  /// Доля размера блока при слиянии: не больше оставшегося места, чтобы
-  /// не наезжать на соседа при быстрой прокрутке.
-  double get _scale {
-    final t = _melt.value;
-    if (t == 0) return 1;
-    final room = math.max(0.0, size.width - _cutLeft - _cutRight);
-    return math.min(1 - t, (room + inset) / child!.size.width).clamp(0.0, 1.0);
-  }
-
   Matrix4 get _childTransform {
-    final s = _scale;
+    final t = _t;
     final w = child!.size.width, h = child!.size.height;
     final ax = _atLeft ? _childX : _childX + w;
     // к стенке: по мере слияния закрывается и зазор
-    final pull = (_atLeft ? -inset : inset) * _melt.value;
+    final pull = (_atLeft ? -inset : inset) * t;
     return Matrix4.translationValues(ax + pull, h / 2, 0)
-      ..multiply(Matrix4.diagonal3Values(s, s, 1))
+      ..multiply(Matrix4.diagonal3Values(1 - t, 1 - t, 1))
       ..multiply(Matrix4.translationValues(_childX - ax, -h / 2, 0));
   }
 
@@ -282,12 +222,12 @@ class RenderEdgeMelt extends RenderProxyBox {
   void applyPaintTransform(RenderObject child, Matrix4 transform) {
     // Слитый блок не рисуется; прокрутка к нему (фокус, экранный диктор)
     // должна вести на его настоящее место, а не к стенке.
-    if (_melt.value < 1) transform.multiply(_childTransform);
+    if (_t < 1) transform.multiply(_childTransform);
   }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    if (_melt.value > 0.3) return false;
+    if (_t > 0.5) return false;
     return result.addWithPaintOffset(
       offset: Offset(_childX, 0),
       position: position,
@@ -297,12 +237,12 @@ class RenderEdgeMelt extends RenderProxyBox {
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_fits ?? true) super.visitChildrenForSemantics(visitor);
+    if (_t < 1) super.visitChildrenForSemantics(visitor);
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final t = _melt.value;
+    final t = _t;
     if (t == 0) {
       _opacity.layer = null;
       context.paintChild(child!, offset + Offset(_childX, 0));
@@ -335,14 +275,8 @@ class RenderEdgeMelt extends RenderProxyBox {
   /// по стенке и уходит в неё.
   void _paintDrop(Canvas canvas, Offset offset, double t) {
     final dir = _atLeft ? 1.0 : -1.0;
-    final wall = _atLeft ? _wallLeft : _wallRight;
-    // блок уже отъехал от стенки: капля тянется за ним и рвётся
-    final gap = math.max(
-      0.0,
-      (_atLeft ? _childX - wall : wall - _childX - child!.size.width) - inset,
-    );
-    final reach = (child!.size.width + inset) * _scale + gap;
-    if (reach < 0.5) return;
+    final wall = _atLeft ? _cutLeft - inset : size.width - _cutRight + inset;
+    final reach = (child!.size.width + inset) * (1 - t); // вылет от стенки
     final cy = size.height / 2;
     final spread = Curves.easeOut.transform(math.min(1, t * 2));
     final foot = 14 + 10 * spread; // половина основания у стенки
@@ -370,12 +304,27 @@ class RenderEdgeMelt extends RenderProxyBox {
     cubic(path, at(body * 0.4, neck), at(0, neck), at(0, foot));
     path.close();
     // проступает, пока гаснет сам блок, и растворяется в стенке
-    final a =
-        math.min(1.0, t * 4) * (1 - t * t * t) * (1 - gap / 40).clamp(0.0, 1.0);
-    if (a <= 0) return;
+    final a = math.min(1.0, t * 4) * (1 - math.pow(t, 6));
     canvas.drawPath(
       path,
       Paint()..color = _color.withValues(alpha: _color.a * a),
+    );
+    // тот же глянец, что у GlassButton
+    final gloss = dark ? 0.10 : 0.45;
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, 0.42, 0.55, 1],
+          colors: [
+            Colors.white.withValues(alpha: gloss * a),
+            Colors.white.withValues(alpha: gloss * 0.35 * a),
+            Colors.transparent,
+            Colors.black.withValues(alpha: (dark ? 0.28 : 0.10) * a),
+          ],
+        ).createShader(path.getBounds()),
     );
   }
 }
