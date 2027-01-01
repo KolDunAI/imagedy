@@ -17,6 +17,8 @@ import 'package:multiedy/state/editor_controller.dart';
 import 'package:multiedy/ui/color_swatches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'menu_helper.dart';
+
 const _size = 160;
 
 /// Dark disc with a soft edge in front of a bright wall, and its true alpha.
@@ -292,12 +294,7 @@ void main() {
     }
 
     Future<void> open() async {
-      final menu = find.byKey(const ValueKey('menu.Image'));
-      await tester.ensureVisible(menu);
-      await settle();
-      await tester.tap(menu);
-      await settle();
-      await tester.tap(find.text('Replace background…').last);
+      await tapMenuEntry(tester, 'Replace background…');
       await settle();
     }
 

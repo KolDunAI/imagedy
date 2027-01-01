@@ -12,6 +12,7 @@ import '../state/editor_controller.dart';
 import 'package:glass_ui/glass_ui.dart';
 
 import 'controls.dart';
+import 'app_icons.dart';
 import 'tools_menu.dart' show transformModes;
 
 /// Contextual options for the active tool, plus foreground colour and
@@ -73,37 +74,37 @@ class ToolOptionsPanel extends StatelessWidget {
               children: [
                 _actionBtn(
                   context,
-                  Icons.content_cut,
+                  AppIcons.cutToLayer,
                   'Cut to new layer',
                   c.cutSelectionToNewLayer,
                 ),
                 _actionBtn(
                   context,
-                  Icons.copy,
+                  AppIcons.selectionToLayer,
                   'Copy to new layer',
                   c.copySelectionToNewLayer,
                 ),
                 _actionBtn(
                   context,
-                  Icons.delete_outline,
+                  AppIcons.deletePixels,
                   'Delete',
                   c.deleteSelection,
                 ),
                 _actionBtn(
                   context,
-                  Icons.format_color_fill,
+                  AppIcons.fillSelection,
                   'Fill',
                   c.fillSelectionWithForeground,
                 ),
                 _actionBtn(
                   context,
-                  Icons.swap_horiz,
+                  AppIcons.selectInvert,
                   'Invert',
                   c.invertSelection,
                 ),
                 _actionBtn(
                   context,
-                  Icons.deselect,
+                  AppIcons.deselect,
                   'Deselect',
                   c.clearSelection,
                 ),
@@ -276,13 +277,13 @@ class ToolOptionsPanel extends StatelessWidget {
               items: const [
                 (
                   value: GradientKind.linear,
-                  icon: Icons.gradient,
+                  icon: AppIcons.gradientLinear,
                   label: 'Linear',
                   showLabel: true,
                 ),
                 (
                   value: GradientKind.radial,
-                  icon: Icons.circle_outlined,
+                  icon: AppIcons.gradientRadial,
                   label: 'Radial',
                   showLabel: true,
                 ),
@@ -303,7 +304,7 @@ class ToolOptionsPanel extends StatelessWidget {
                   ),
                 ),
                 GlassButton(
-                  icon: Icons.swap_horiz,
+                  icon: AppIcons.swap,
                   tooltip: 'Reverse gradient',
                   small: true,
                   flat: true,
@@ -405,19 +406,19 @@ class ToolOptionsPanel extends StatelessWidget {
               items: const [
                 (
                   value: ToolType.lassoSelect,
-                  icon: Icons.gesture,
+                  icon: AppIcons.lasso,
                   label: 'Lasso',
                   showLabel: true,
                 ),
                 (
                   value: ToolType.polygonLasso,
-                  icon: Icons.polyline_outlined,
+                  icon: AppIcons.polygonLasso,
                   label: 'Polygon',
                   showLabel: true,
                 ),
                 (
                   value: ToolType.magneticLasso,
-                  icon: Icons.attractions_outlined,
+                  icon: AppIcons.magneticLasso,
                   label: 'Magnetic',
                   showLabel: true,
                 ),
@@ -493,8 +494,8 @@ class ToolOptionsPanel extends StatelessWidget {
               children: [
                 Icon(
                   c.aiBusy
-                      ? Icons.hourglass_top
-                      : (c.aiReady ? Icons.check_circle : Icons.info_outline),
+                      ? AppIcons.busy
+                      : (c.aiReady ? AppIcons.checkCircle : AppIcons.info),
                   size: 18,
                   color: p.textMuted,
                 ),
@@ -605,13 +606,13 @@ class ToolOptionsPanel extends StatelessWidget {
               items: const [
                 (
                   value: FillEngine.none,
-                  icon: Icons.auto_fix_off,
+                  icon: AppIcons.aiOff,
                   label: 'Built-in',
                   showLabel: true,
                 ),
                 (
                   value: FillEngine.lama,
-                  icon: Icons.auto_fix_normal,
+                  icon: AppIcons.ai,
                   label: 'LaMa',
                   showLabel: true,
                 ),
@@ -673,19 +674,19 @@ class ToolOptionsPanel extends StatelessWidget {
               items: [
                 (
                   value: ToolType.rectSelect,
-                  icon: Icons.rectangle,
+                  icon: AppIcons.rectSelect,
                   label: 'Прямоугольник',
                   showLabel: true,
                 ),
                 (
                   value: ToolType.ellipseSelect,
-                  icon: Icons.radio_button_checked,
+                  icon: AppIcons.ellipseSelect,
                   label: 'Овал',
                   showLabel: true,
                 ),
                 (
                   value: ToolType.lassoSelect,
-                  icon: Icons.loop,
+                  icon: AppIcons.lasso,
                   label: 'Лассо',
                   showLabel: true,
                 ),
@@ -807,13 +808,13 @@ class ToolOptionsPanel extends StatelessWidget {
           items: const [
             (
               value: EditTarget.pixels,
-              icon: Icons.image_outlined,
+              icon: AppIcons.image,
               label: 'Image',
               showLabel: true,
             ),
             (
               value: EditTarget.mask,
-              icon: Icons.gradient,
+              icon: AppIcons.mask,
               label: 'Mask',
               showLabel: true,
             ),
@@ -836,25 +837,25 @@ class ToolOptionsPanel extends StatelessWidget {
             items: const [
               (
                 value: SelectionCombine.replace,
-                icon: Icons.border_all,
+                icon: AppIcons.selectionNew,
                 label: 'New',
                 showLabel: true,
               ),
               (
                 value: SelectionCombine.add,
-                icon: Icons.add,
+                icon: AppIcons.selectionAdd,
                 label: 'Add',
                 showLabel: true,
               ),
               (
                 value: SelectionCombine.subtract,
-                icon: Icons.remove,
+                icon: AppIcons.selectionSubtract,
                 label: 'Sub',
                 showLabel: true,
               ),
               (
                 value: SelectionCombine.intersect,
-                icon: Icons.crop_free,
+                icon: AppIcons.selectionIntersect,
                 label: 'Inter',
                 showLabel: true,
               ),
@@ -922,19 +923,11 @@ class ToolOptionsPanel extends StatelessWidget {
     final items = <({SelectionModel value, IconData icon, String label})>[
       (
         value: SelectionModel.mobileSam,
-        icon: Icons.smartphone,
+        icon: AppIcons.onDevice,
         label: 'MobileSAM (быстро)',
       ),
-      (
-        value: SelectionModel.sam2,
-        icon: Icons.auto_awesome,
-        label: 'SAM 2 (точно)',
-      ),
-      (
-        value: SelectionModel.none,
-        icon: Icons.auto_fix_off,
-        label: 'Без модели',
-      ),
+      (value: SelectionModel.sam2, icon: AppIcons.ai, label: 'SAM 2 (точно)'),
+      (value: SelectionModel.none, icon: AppIcons.aiOff, label: 'Без модели'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -959,7 +952,7 @@ class ToolOptionsPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: GlassButton(
-              icon: Icons.cloud_download,
+              icon: AppIcons.download,
               label: 'Скачать SAM 2 (~130 МБ)',
               small: true,
               expand: true,
@@ -1016,7 +1009,7 @@ class ToolOptionsPanel extends StatelessWidget {
         const SizedBox(height: 8),
         if (c.hasSelection && !c.fillBusy && !c.refineBusy)
           GlassButton(
-            icon: Icons.auto_fix_normal,
+            icon: AppIcons.refineEdges,
             tooltip:
                 'Уточнить границы выделения через ${c.selectionModel == SelectionModel.sam2 ? 'SAM 2' : 'MobileSAM'}',
             label: 'Уточнить края',

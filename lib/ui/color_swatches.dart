@@ -5,6 +5,7 @@ import '../state/editor_controller.dart';
 import 'package:glass_ui/glass_ui.dart';
 
 import 'color_picker.dart';
+import 'app_icons.dart';
 import 'controls.dart' show showArgbPickerDialog;
 
 /// Photoshop-style two-colour swatch pinned at the bottom of the tools
@@ -104,7 +105,7 @@ class ColorSwatches extends StatelessWidget {
             child: _MiniButton(
               tooltip: 'Swap colours',
               onTap: c.swapColors,
-              child: Icon(Icons.swap_horiz, size: 15, color: p.text),
+              child: Icon(AppIcons.swap, size: 15, color: p.text),
             ),
           ),
           // Reset to black / white (D).
@@ -229,13 +230,13 @@ Future<(int, int)?> showDualColorPicker(
                       items: const [
                         (
                           value: 0,
-                          icon: Icons.square_rounded,
+                          icon: AppIcons.solidSquare,
                           label: 'Primary',
                           showLabel: true,
                         ),
                         (
                           value: 1,
-                          icon: Icons.crop_square_rounded,
+                          icon: AppIcons.outlineSquare,
                           label: 'Secondary',
                           showLabel: true,
                         ),
@@ -247,7 +248,7 @@ Future<(int, int)?> showDualColorPicker(
                   const SizedBox(width: 4),
                   dot(colors[1]),
                   GlassButton(
-                    icon: Icons.swap_horiz,
+                    icon: AppIcons.swap,
                     tooltip: 'Swap colours',
                     small: true,
                     flat: true,

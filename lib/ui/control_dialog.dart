@@ -5,6 +5,7 @@ import 'package:glass_ui/glass_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../control/app_control.dart';
+import 'app_icons.dart';
 
 /// Header button of the project list and the editor: lit while an agent may
 /// control the app.
@@ -29,7 +30,7 @@ class ControlButton extends StatelessWidget {
       listenable: ctl,
       builder: (context, _) => GlassButton(
         key: const ValueKey('agentControl'),
-        icon: Icons.smart_toy_outlined,
+        icon: AppIcons.robot,
         tooltip: ctl.running ? 'Claude control: on' : 'Claude control: off',
         small: small,
         flat: small,
@@ -107,7 +108,7 @@ class ControlDialog extends StatelessWidget {
               ],
               const SizedBox(height: 10),
               GlassButton(
-                icon: Icons.copy,
+                icon: AppIcons.copy,
                 label: 'Copy command for Claude Code',
                 tooltip: 'Contains the secret key',
                 onPressed: () => _copy(context, command),
@@ -117,7 +118,7 @@ class ControlDialog extends StatelessWidget {
               const SizedBox(height: 14),
               GlassButton(
                 key: const ValueKey('openAgentChat'),
-                icon: Icons.forum_outlined,
+                icon: AppIcons.chat,
                 label: 'Chat with an agent here…',
                 tooltip: 'Claude, Codex, Gemini and others over ACP',
                 onPressed: () {

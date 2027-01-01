@@ -9,6 +9,7 @@ import 'package:glass_ui/glass_ui.dart';
 import 'controls.dart';
 import 'curves_editor.dart';
 import 'solo.dart';
+import 'app_icons.dart';
 
 /// Opens the settings of an adjustment layer over the picture.
 Future<void> showAdjustmentDialog(
@@ -77,7 +78,7 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
       children: [
         Row(
           children: [
-            Icon(Icons.tune, size: 18, color: p.accent),
+            Icon(AppIcons.adjustment, size: 18, color: p.accent),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -87,7 +88,7 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
               ),
             ),
             GlassButton(
-              icon: Icons.restart_alt,
+              icon: AppIcons.reset,
               tooltip: 'Reset all corrections',
               small: true,
               flat: true,
@@ -102,19 +103,19 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
           items: [
             (
               value: 0,
-              icon: Icons.wb_sunny_outlined,
+              icon: AppIcons.tone,
               label: sectionLabel('Tone', !s.tone.isIdentity),
               showLabel: true,
             ),
             (
               value: 1,
-              icon: Icons.bar_chart,
+              icon: AppIcons.levels,
               label: sectionLabel('Levels', !s.levelsIdentity),
               showLabel: true,
             ),
             (
               value: 2,
-              icon: Icons.show_chart,
+              icon: AppIcons.curves,
               label: sectionLabel('Curves', !s.curvesIdentity),
               showLabel: true,
             ),
@@ -226,7 +227,7 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
               'Linear',
             ])
               GlassButton(
-                icon: Icons.show_chart,
+                icon: AppIcons.curves,
                 tooltip: 'Curve preset: $name',
                 label: name,
                 small: true,

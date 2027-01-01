@@ -8,15 +8,16 @@ import 'package:glass_ui/glass_ui.dart';
 
 import 'controls.dart';
 import 'solo.dart';
+import 'app_icons.dart';
 
 /// The layer styles, one tab each.
 enum LayerStyleTab {
-  stroke('Stroke', Icons.border_style),
-  shadow('Drop shadow', Icons.blur_on),
-  outerGlow('Outer glow', Icons.light_mode_outlined),
-  innerGlow('Inner glow', Icons.brightness_medium_outlined),
-  bevel('Bevel & emboss', Icons.texture),
-  colorOverlay('Colour overlay', Icons.format_color_fill);
+  stroke('Stroke', AppIcons.styleStroke),
+  shadow('Drop shadow', AppIcons.styleShadow),
+  outerGlow('Outer glow', AppIcons.styleOuterGlow),
+  innerGlow('Inner glow', AppIcons.styleInnerGlow),
+  bevel('Bevel & emboss', AppIcons.styleBevel),
+  colorOverlay('Colour overlay', AppIcons.styleOverlay);
 
   const LayerStyleTab(this.label, this.icon);
   final String label;
@@ -144,7 +145,7 @@ class _LayerStyleEditorState extends State<LayerStyleEditor> {
               if (on) ...[
                 const SizedBox(width: 6),
                 Icon(
-                  Icons.check_circle,
+                  AppIcons.checkCircle,
                   size: 14,
                   color: selected ? Colors.white : p.accent,
                 ),
@@ -198,7 +199,11 @@ class _LayerStyleEditorState extends State<LayerStyleEditor> {
               for (final pos in StrokePosition.values)
                 (
                   value: pos,
-                  icon: Icons.border_all,
+                  icon: switch (pos) {
+                    StrokePosition.inside => AppIcons.strokeInside,
+                    StrokePosition.center => AppIcons.strokeCenter,
+                    StrokePosition.outside => AppIcons.strokeOutside,
+                  },
                   label: pos.label,
                   showLabel: true,
                 ),
@@ -249,13 +254,13 @@ class _LayerStyleEditorState extends State<LayerStyleEditor> {
             items: const [
               (
                 value: false,
-                icon: Icons.arrow_upward,
+                icon: AppIcons.arrowUp,
                 label: 'Up',
                 showLabel: true,
               ),
               (
                 value: true,
-                icon: Icons.arrow_downward,
+                icon: AppIcons.arrowDown,
                 label: 'Down',
                 showLabel: true,
               ),

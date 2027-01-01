@@ -290,4 +290,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('pointer spring settles at a low frame rate', (tester) async {
+    await tester.pumpWidget(
+      const MagneticPointerHost(
+        child: SizedBox.expand(child: ColoredBox(color: Color(0xFF000000))),
+      ),
+    );
+    final mp = MagneticPointer.instance;
+    final finger = await tester.startGesture(const Offset(100, 100));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(mp.amount, inInclusiveRange(0, 1.2));
+    }
+    expect(mp.amount, closeTo(0.9, 0.05));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(mp.amount, 0);
+  });
 }

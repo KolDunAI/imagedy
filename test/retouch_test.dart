@@ -5,7 +5,8 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerHoverEvent, kPrimaryStylusButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:material_ui/material_ui.dart' show Icons, ValueKey;
+import 'package:material_ui/material_ui.dart' show ValueKey;
+import 'package:multiedy/ui/app_icons.dart';
 import 'package:multiedy/engine/paint_ops.dart';
 import 'package:multiedy/engine/retouch.dart';
 import 'package:multiedy/engine/selection.dart';
@@ -15,6 +16,8 @@ import 'package:multiedy/state/brush_prefs.dart';
 import 'package:multiedy/state/editor_controller.dart';
 import 'package:multiedy/ui/color_swatches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'menu_helper.dart';
 
 img.Image _noise(int w, int h, {bool softEdge = false}) {
   final random = math.Random(3);
@@ -276,7 +279,7 @@ void main() {
         a: 255,
       ));
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byIcon(Icons.my_location).first);
+      await tester.tap(find.byIcon(AppIcons.stampSample).first);
       await _settle(tester);
       expect(c.stampNeedsSample, isTrue);
     });
@@ -372,13 +375,7 @@ void main() {
       await tester.tap(toggle);
       expect(BrushPrefs.instance.penOnly, isTrue);
       await _settle(tester);
-      final menu = find.byKey(const ValueKey('menu.Image'));
-      await tester.ensureVisible(menu);
-      await _settle(tester);
-      await tester.tap(menu);
-      await _settle(tester);
-      await tester.tap(find.text('Frequency separation…').last);
-      await _settle(tester);
+      await tapMenuEntry(tester, 'Frequency separation…');
       expect(find.byKey(const ValueKey('filterPreview')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

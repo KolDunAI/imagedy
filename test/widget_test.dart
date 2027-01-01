@@ -4,13 +4,8 @@ import 'package:flutter/rendering.dart' show RenderBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glass_ui/glass_ui.dart' show StretchDock;
 import 'package:material_ui/material_ui.dart'
-    show
-        Icons,
-        Scrollable,
-        ScrollableState,
-        ValueKey,
-        Clip,
-        SingleChildScrollView;
+    show Scrollable, ScrollableState, ValueKey, Clip, SingleChildScrollView;
+import 'package:multiedy/ui/app_icons.dart';
 import 'package:multiedy/main.dart';
 import 'package:multiedy/ui/editor_screen.dart';
 
@@ -25,10 +20,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(EditorScreen), findsOneWidget);
-    expect(find.byIcon(Icons.brush), findsWidgets);
+    expect(find.byIcon(AppIcons.brush), findsWidgets);
     // tools dock (left) + layer dock (right)
     expect(find.byType(StretchDock), findsNWidgets(2));
-    expect(find.byKey(const ValueKey('menu.Select')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu.Move / Pan')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

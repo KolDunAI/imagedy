@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ai/image_generator.dart';
 import '../state/editor_controller.dart';
+import 'app_icons.dart';
 
 /// "Generate picture": prompt, model with its one-time download, progress.
 /// True when the layer was added, false when the canvas changed meanwhile,
@@ -130,8 +131,8 @@ class _GenerateDialogState extends State<_GenerateDialog> {
                   GlassButton(
                     key: ValueKey('generate.${m.name}'),
                     icon: m == GeneratorModel.fast
-                        ? Icons.bolt
-                        : Icons.auto_awesome,
+                        ? AppIcons.fast
+                        : AppIcons.ai,
                     label: m.label,
                     tooltip: m.label,
                     small: true,

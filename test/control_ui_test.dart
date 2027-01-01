@@ -5,10 +5,12 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glass_ui/glass_ui.dart' show EditableName, GlassDialog;
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, Scrollable, Switch, TextButton, TextField, ValueKey;
+    show FilledButton, Switch, TextButton, TextField, ValueKey;
 import 'package:multiedy/control/app_control.dart';
 import 'package:multiedy/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'menu_helper.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 8; i++) {
@@ -27,26 +29,6 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(const MultiedyApp(editorOnly: true));
-      await _settle(tester);
-    }
-
-    Future<void> menu(WidgetTester tester, String category, String item) async {
-      final button = find.byKey(ValueKey('menu.$category'));
-      await tester.ensureVisible(button);
-      await _settle(tester);
-      await tester.tap(button);
-      await _settle(tester);
-      if (find.text(item).evaluate().isEmpty) {
-        await tester.scrollUntilVisible(
-          find.text(item),
-          80,
-          scrollable: find.byType(Scrollable).last,
-        );
-      }
-      final entry = find.text(item).last;
-      await tester.ensureVisible(entry);
-      await _settle(tester);
-      await tester.tap(entry);
       await _settle(tester);
     }
 
@@ -105,13 +87,13 @@ void main() {
     ) async {
       await boot(tester);
       for (final name in ['Blur', 'Reduce noise', 'Sharpen']) {
-        await menu(tester, 'Image', '$name…');
+        await tapMenuEntry(tester, '$name…');
         expect(find.byKey(const ValueKey('filterPreview')), findsOneWidget);
         expect(tester.takeException(), isNull, reason: name);
         await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
         await _settle(tester);
       }
-      await menu(tester, 'Image', 'Canvas size…');
+      await tapMenuEntry(tester, 'Canvas size…');
       expect(tester.takeException(), isNull);
       await tester.enterText(find.byType(TextField).at(0), '300');
       await tester.enterText(find.byType(TextField).at(1), '200');
@@ -119,14 +101,14 @@ void main() {
       await _settle(tester);
       expect(find.text('Canvas 300×200'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await menu(tester, 'Select', 'Select all');
-      await menu(tester, 'Select', 'Grow, shrink, soften edge…');
+      await tapMenuEntry(tester, 'Select all');
+      await tapMenuEntry(tester, 'Grow, shrink, soften edge…');
       await tester.tap(find.text('Shrink'));
       await _settle(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Apply'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
-      await menu(tester, 'Image', 'Replace background…');
+      await tapMenuEntry(tester, 'Replace background…');
       expect(find.byKey(const ValueKey('backgroundPreview')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('background.blurredPhoto')));
       await _settle(tester);
@@ -134,7 +116,7 @@ void main() {
       await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
       await _settle(tester);
       expect(find.byKey(const ValueKey('backgroundPreview')), findsNothing);
-      await menu(tester, 'Image', 'Generate picture…');
+      await tapMenuEntry(tester, 'Generate picture…');
       expect(find.byKey(const ValueKey('generate.prompt')), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('generate.prompt')),

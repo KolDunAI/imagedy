@@ -62,6 +62,10 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             MagneticPointerHost + MagneticMorph (global spring
                             ticker, buttons attract to pointer by shift+scale;
                             no contour deformation — clips broke hit-testing),
+                            GlassRim: button rims with a moving glint
+                            (shaders/glass_rim.frag, all renderers), light from
+                            GlassLight = pointer + phone tilt (sensors_plus,
+                            enableTilt() in main),
                             GlassSlider (thumb sticks to
                             pointer). See its README + example/;
                             подключение в другие приложения, доступ для агентов
@@ -123,8 +127,12 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             magnetic lasso sessions), shortcuts, dialogs.
                             Narrow (<600): quick tools = bottom strip.
                             A root Listener feeds _dockPointer (docks stretch).
-    tools_menu.dart         ToolsMenuBar: every tool/command by category (Move,
-                            Select, Paint, Colour, Type, Layer) in glass menus;
+    tools_menu.dart         ToolsMenuBar: every tool/command in ONE horizontal
+                            scrolling list, no submenus (groups split by thin
+                            lines; captions from 700 dp, below it icons only,
+                            so every entry needs its own icon);
+                            at the edge a button narrows, then melts into it
+                            (EdgeMelt in glass_ui);
                             SelectionBar: selection tools + boolean modes +
                             select all/invert + red Deselect; toolIcon().
     layer_dock.dart         Layers as a right-edge StretchDock: rounded thumbs
@@ -153,6 +161,9 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
     tool_options.dart       Per-tool options: lasso variants + magnetic
                             width/frequency, gradient preset grid, selection
                             actions
+    app_icons.dart          AppIcons: our own icon font, generated. Use it instead
+                            of Icons; a new icon is drawn in tool/icons/icons.py
+                            and built with tool/icons/build.py (the file says how)
     color_picker.dart       HSV picker panel; controls.dart (sliders/dropdowns)
     curves_editor.dart      Interactive curve editor widget
 ```
@@ -163,6 +174,7 @@ Key invariants:
 - **History = deep-cloned document snapshots** taken *before* destructive ops (`pushHistory()`), capped at 15. Any new destructive op must push first.
 - **Canvas input** is a raw `Listener` (not gesture recognizers) supporting touch/mouse/stylus simultaneously: two pointers = pinch/pan (cancels stroke), stylus hover/down enables palm rejection for finger drawing (design §7), wheel = zoom, middle/right-drag = pan. Coordinates go through `viewScale`/`viewOffset` in the controller.
 - **Glass UI** comes from the copied BlueSketchy widgets via the `material_ui` package (every UI file imports `package:material_ui/material_ui.dart`, not `material.dart`) — header/dock/panels are `GlassCard`/`GlassButton`/`GlassSegmented`, dialogs `GlassDialog`, menus `showGlassMenu`. Colors come from `GlassScope.paletteOf(context)` roles, never hard-coded in new widgets. The editor root needs a `Material` ancestor (InkWells in segmented/buttons).
+- **Text on glass:** `AdaptiveBackdrop` in `_canvasArea` samples the canvas and aurora (1/12 size, at most ~10 times a second); through `AdaptiveInk` a `GlassButton` switches as a whole, like small Liquid Glass elements in iOS: light glass with dark text over a light picture, dark glass with light text over a dark one (`GlassSegmented`: text only). Cards, menus and dialogs keep the theme. Wrap other text that sits on glass in `AdaptiveInk` too; nothing that uses it may be inside `AdaptiveBackdrop`.
 - **Layout:** canvas is the main content and fills the screen under floating UI; `WidthClass.of(constraints.maxWidth)` (<600 narrow: tools strip at the bottom; ≥600: tools dock on the left). Layers dock always on the right. Docks (`StretchDock` in glass_ui) pass touches on empty space to the canvas. All scroll containers clip (Clip.hardEdge). Narrow and wide layouts are regression-tested.
 - **Buttons press only on their visible shape:** `GlassButton` keeps a 48 dp layout box but hit-tests the face only; proximity press is off (`kGlassProximityPress = false`) and `MagneticMorph` transforms paint only (`transformHitTests: false`).
 
