@@ -153,6 +153,9 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
     tool_options.dart       Per-tool options: lasso variants + magnetic
                             width/frequency, gradient preset grid, selection
                             actions
+    app_icons.dart          AppIcons: our own icon font, generated. Use it instead
+                            of Icons; a new icon is drawn in tool/icons/icons.py
+                            and built with tool/icons/build.py (the file says how)
     color_picker.dart       HSV picker panel; controls.dart (sliders/dropdowns)
     curves_editor.dart      Interactive curve editor widget
 ```

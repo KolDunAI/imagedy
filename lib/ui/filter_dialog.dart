@@ -11,6 +11,7 @@ import '../engine/selection.dart';
 import '../model/document.dart' show cropWindow;
 import '../state/editor_controller.dart';
 import 'controls.dart';
+import 'app_icons.dart';
 
 /// Settings of a filter with a live preview. Returns the settings to apply,
 /// or null when cancelled.
@@ -202,7 +203,7 @@ class _FilterDialogState extends State<_FilterDialog> {
                 ),
               ),
               GlassButton(
-                icon: Icons.compare,
+                icon: AppIcons.compare,
                 label: 'Before',
                 tooltip: 'Show the picture without the filter',
                 small: true,
@@ -300,10 +301,14 @@ Future<(SelectionChange, int)?> showSelectionEdgeDialog(BuildContext context) {
               runSpacing: 8,
               children: [
                 for (final (value, label, icon) in const [
-                  (SelectionChange.grow, 'Grow', Icons.open_in_full),
-                  (SelectionChange.shrink, 'Shrink', Icons.close_fullscreen),
-                  (SelectionChange.feather, 'Soften', Icons.blur_on),
-                  (SelectionChange.closeGaps, 'Close gaps', Icons.texture),
+                  (SelectionChange.grow, 'Grow', AppIcons.selectionGrow),
+                  (SelectionChange.shrink, 'Shrink', AppIcons.selectionShrink),
+                  (SelectionChange.feather, 'Soften', AppIcons.selectionSoften),
+                  (
+                    SelectionChange.closeGaps,
+                    'Close gaps',
+                    AppIcons.selectionCloseGaps,
+                  ),
                 ])
                   GlassButton(
                     icon: icon,

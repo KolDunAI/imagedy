@@ -75,6 +75,12 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Our own icons (AppIcons), drawn in tool/icons.
+  fonts:
+    - family: MultiedyIcons
+      fonts:
+        - asset: assets/fonts/MultiedyIcons.ttf
+
   assets:
     # Local ONNX segmentation models (MobileSAM, MIT license).
     # Encoder 28 MB + decoder 16 MB — see lib/ai/mobile_sam_segmenter.dart.

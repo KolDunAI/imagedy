@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../model/project_io.dart';
 import '../ui/control_dialog.dart';
 import 'project_library.dart';
+import '../ui/app_icons.dart';
 
 /// Project list (as in BlueSketchy): grid of preview cards, search, and
 /// "New image" as the main action. Long press / right click on a
@@ -81,10 +82,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                   child: Row(
                                     children: [
                                       if (wide) ...[
-                                        Icon(
-                                          Icons.photo_filter_outlined,
-                                          color: p.accent,
-                                        ),
+                                        Icon(AppIcons.layers, color: p.accent),
                                         const SizedBox(width: 8),
                                         Text(
                                           'Multiedy',
@@ -100,7 +98,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                         child: TextField(
                                           key: const ValueKey('projectSearch'),
                                           decoration: const InputDecoration(
-                                            prefixIcon: Icon(Icons.search),
+                                            prefixIcon: Icon(AppIcons.search),
                                             hintText: 'Search projects',
                                             border: InputBorder.none,
                                           ),
@@ -111,20 +109,19 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                       const ControlButton(),
                                       if (widget.onCycleTheme != null)
                                         GlassButton(
-                                          icon: Icons.brightness_6,
+                                          icon: AppIcons.theme,
                                           tooltip: 'Theme',
                                           onPressed: widget.onCycleTheme,
                                         ),
                                       GlassButton(
-                                        icon:
-                                            Icons.add_photo_alternate_outlined,
+                                        icon: AppIcons.openImage,
                                         label: wide ? 'Open image' : null,
                                         tooltip: 'New project from an image',
                                         onPressed: widget.onImport,
                                       ),
                                       const SizedBox(width: 4),
                                       GlassButton(
-                                        icon: Icons.add,
+                                        icon: AppIcons.newDocument,
                                         label: wide ? 'New image' : null,
                                         tooltip: 'New image',
                                         primary: true,
@@ -144,7 +141,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               GlassButton(
-                                                icon: Icons.add,
+                                                icon: AppIcons.newDocument,
                                                 label: 'New image',
                                                 tooltip: 'New image',
                                                 primary: true,
@@ -220,12 +217,12 @@ class _ProjectCard extends StatelessWidget {
 
   Future<void> _menu(BuildContext context, Offset pos) async {
     final v = await showGlassMenu<String>(context, pos, const [
-      GlassMenuItem(value: 'rename', label: 'Rename', icon: Icons.edit),
-      GlassMenuItem(value: 'dup', label: 'Duplicate', icon: Icons.copy),
+      GlassMenuItem(value: 'rename', label: 'Rename', icon: AppIcons.edit),
+      GlassMenuItem(value: 'dup', label: 'Duplicate', icon: AppIcons.copy),
       GlassMenuItem(
         value: 'delete',
         label: 'Delete',
-        icon: Icons.delete_outline,
+        icon: AppIcons.trash,
         danger: true,
       ),
     ], width: 220);
@@ -315,7 +312,7 @@ class _ProjectCard extends StatelessWidget {
                         : Container(
                             color: p.text.withValues(alpha: 0.08),
                             child: Icon(
-                              Icons.image_outlined,
+                              AppIcons.image,
                               color: p.textMuted,
                               size: 40,
                             ),

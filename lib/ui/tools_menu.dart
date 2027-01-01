@@ -5,39 +5,40 @@ import '../engine/transform_ops.dart' show TransformMode;
 import '../model/document.dart' show LayerKind;
 import 'filter_dialog.dart';
 import '../state/editor_controller.dart';
+import 'app_icons.dart';
 
 import 'package:glass_ui/glass_ui.dart';
 
 import 'color_swatches.dart' show showDualColorPicker;
 
 IconData toolIcon(ToolType t) => switch (t) {
-  ToolType.none => Icons.pan_tool_outlined,
-  ToolType.move => Icons.open_with,
-  ToolType.transform => Icons.format_shapes,
-  ToolType.crop => Icons.crop,
-  ToolType.aiFill => Icons.healing,
-  ToolType.brush => Icons.brush,
-  ToolType.eraser => Icons.auto_fix_high,
-  ToolType.cloneStamp => Icons.approval,
-  ToolType.gradient => Icons.gradient,
-  ToolType.fill => Icons.format_color_fill,
-  ToolType.eyedropper => Icons.colorize,
-  ToolType.rectSelect => Icons.crop_square,
-  ToolType.ellipseSelect => Icons.panorama_fish_eye,
-  ToolType.lassoSelect => Icons.gesture,
-  ToolType.polygonLasso => Icons.polyline_outlined,
-  ToolType.magneticLasso => Icons.attractions_outlined,
-  ToolType.wandSelect => Icons.auto_fix_normal,
-  ToolType.aiSelect => Icons.auto_awesome,
-  ToolType.autoRefineSelect => Icons.auto_fix_high,
-  ToolType.text => Icons.text_fields,
+  ToolType.none => AppIcons.pan,
+  ToolType.move => AppIcons.move,
+  ToolType.transform => AppIcons.transform,
+  ToolType.crop => AppIcons.crop,
+  ToolType.aiFill => AppIcons.aiFill,
+  ToolType.brush => AppIcons.brush,
+  ToolType.eraser => AppIcons.eraser,
+  ToolType.cloneStamp => AppIcons.cloneStamp,
+  ToolType.gradient => AppIcons.gradient,
+  ToolType.fill => AppIcons.fill,
+  ToolType.eyedropper => AppIcons.eyedropper,
+  ToolType.rectSelect => AppIcons.rectSelect,
+  ToolType.ellipseSelect => AppIcons.ellipseSelect,
+  ToolType.lassoSelect => AppIcons.lasso,
+  ToolType.polygonLasso => AppIcons.polygonLasso,
+  ToolType.magneticLasso => AppIcons.magneticLasso,
+  ToolType.wandSelect => AppIcons.wand,
+  ToolType.aiSelect => AppIcons.aiSelect,
+  ToolType.autoRefineSelect => AppIcons.aiRefineSelect,
+  ToolType.text => AppIcons.text,
 };
 
 /// Modes of the transform tool: icon and label.
 const transformModes = [
-  (TransformMode.free, Icons.crop_free, 'Free'),
-  (TransformMode.distort, Icons.pentagon_outlined, 'Distort'),
-  (TransformMode.perspective, Icons.change_history, 'Perspective'),
+  (TransformMode.free, AppIcons.transformFree, 'Free'),
+  (TransformMode.distort, AppIcons.transformDistort, 'Distort'),
+  (TransformMode.perspective, AppIcons.transformPerspective, 'Perspective'),
 ];
 
 String toolTooltip(ToolType t) => t.label;
@@ -124,108 +125,106 @@ class ToolsMenuBar extends StatelessWidget {
     return [
       _Category(
         'Move',
-        c.tool.group == ToolGroup.move ? toolIcon(c.tool) : Icons.open_with,
+        c.tool.group == ToolGroup.move ? toolIcon(c.tool) : AppIcons.move,
         c.tool.group == ToolGroup.move,
         [
           for (final t in ToolGroup.move.tools) _tool(c, t),
           GlassMenuItem(
             value: c.cancelTool,
             label: 'No tool — pan',
-            icon: Icons.pan_tool_outlined,
+            icon: AppIcons.pan,
             checked: c.tool == ToolType.none,
           ),
         ],
       ),
-      _Category('Select', sel ? toolIcon(c.tool) : Icons.highlight_alt, sel, [
+      _Category('Select', sel ? toolIcon(c.tool) : AppIcons.select, sel, [
         const GlassMenuItem.header('Selection tools'),
         for (final t in ToolGroup.select.tools) _tool(c, t),
         const GlassMenuItem.header('Selection'),
         GlassMenuItem(
           value: c.selectAll,
           label: 'Select all',
-          icon: Icons.select_all,
+          icon: AppIcons.selectAll,
         ),
         GlassMenuItem(
           value: c.invertSelection,
           label: 'Invert selection',
-          icon: Icons.flip,
+          icon: AppIcons.selectInvert,
         ),
         GlassMenuItem(
           value: () => c.selectLayerShape(),
           label: "Select the layer's shape",
-          icon: Icons.layers_outlined,
+          icon: AppIcons.selectLayer,
           enabled: layer != null && layer.kind == LayerKind.raster,
         ),
         GlassMenuItem(
           value: () => onSelectionEdge?.call(),
           label: 'Grow, shrink, soften edge…',
-          icon: Icons.open_in_full,
+          icon: AppIcons.selectEdge,
           enabled: c.hasSelection,
         ),
         GlassMenuItem(
           value: c.clearSelection,
           label: 'Deselect',
-          icon: Icons.deselect,
+          icon: AppIcons.deselect,
           enabled: c.hasSelection,
           danger: true,
         ),
         GlassMenuItem(
           value: c.copySelectionToNewLayer,
           label: 'Copy to new layer',
-          icon: Icons.copy,
+          icon: AppIcons.selectionToLayer,
           enabled: c.hasSelection,
         ),
         GlassMenuItem(
           value: c.cutSelectionToNewLayer,
           label: 'Cut to new layer',
-          icon: Icons.content_cut,
+          icon: AppIcons.cutToLayer,
           enabled: c.hasSelection,
         ),
         GlassMenuItem(
           value: c.deleteSelection,
           label: 'Delete selected pixels',
-          icon: Icons.delete_outline,
+          icon: AppIcons.deletePixels,
           enabled: c.hasSelection,
         ),
         GlassMenuItem(
           value: c.fillSelectionWithForeground,
           label: 'Fill with primary colour',
-          icon: Icons.format_color_fill,
+          icon: AppIcons.fillSelection,
           enabled: layer != null && !layer.locked,
         ),
       ]),
       _Category(
         'Brush',
-        c.tool.group == ToolGroup.brush ? toolIcon(c.tool) : Icons.brush,
+        c.tool.group == ToolGroup.brush ? toolIcon(c.tool) : AppIcons.brush,
         c.tool.group == ToolGroup.brush,
         [for (final t in ToolGroup.brush.tools) _tool(c, t)],
       ),
       _Category(
         'Fill',
-        c.tool.group == ToolGroup.fill
-            ? toolIcon(c.tool)
-            : Icons.format_color_fill,
+        c.tool.group == ToolGroup.fill ? toolIcon(c.tool) : AppIcons.fill,
         c.tool.group == ToolGroup.fill,
         [
           for (final t in ToolGroup.fill.tools) _tool(c, t),
           GlassMenuItem(
             value: () => onAiFill?.call(),
             label: 'Fill selection with AI',
-            icon: Icons.auto_fix_normal_outlined,
+            icon: AppIcons.aiFillSelection,
             enabled: c.hasSelection && !c.fillBusy,
           ),
         ],
       ),
-      _Category('Colour', Icons.palette_outlined, false, [
+      _Category('Colour', AppIcons.palette, false, [
         GlassMenuItem(
           value: c.swapColors,
           label: 'Swap colours',
-          icon: Icons.swap_horiz,
+          icon: AppIcons.swapColors,
         ),
         GlassMenuItem(
           value: c.resetColors,
           label: 'Default black / white',
-          icon: Icons.contrast,
+          icon: AppIcons.defaultColors,
           enabled: !c.colorsAreDefault,
         ),
         GlassMenuItem(
@@ -240,15 +239,15 @@ class ToolsMenuBar extends StatelessWidget {
             c.setSecondaryColor(r.$2);
           },
           label: 'Pick colours…',
-          icon: Icons.colorize_outlined,
+          icon: AppIcons.pickColors,
         ),
       ]),
-      _Category('Image', Icons.photo_outlined, false, [
+      _Category('Image', AppIcons.image, false, [
         const GlassMenuItem.header('Filters'),
         for (final (kind, icon) in const [
-          (FilterKind.blur, Icons.blur_on),
-          (FilterKind.denoise, Icons.grain),
-          (FilterKind.sharpen, Icons.details),
+          (FilterKind.blur, AppIcons.blur),
+          (FilterKind.denoise, AppIcons.denoise),
+          (FilterKind.sharpen, AppIcons.sharpen),
         ])
           GlassMenuItem(
             value: () => onFilter?.call(kind),
@@ -264,14 +263,14 @@ class ToolsMenuBar extends StatelessWidget {
         GlassMenuItem(
           value: () => onGenerate?.call(),
           label: 'Generate picture…',
-          icon: Icons.auto_awesome,
+          icon: AppIcons.generateImage,
           enabled: !c.filterBusy && !c.fillBusy && !c.refineBusy,
         ),
         const GlassMenuItem.header('Background'),
         GlassMenuItem(
           value: () => onReplaceBackground?.call(),
           label: 'Replace background…',
-          icon: Icons.wallpaper,
+          icon: AppIcons.replaceBackground,
           enabled:
               layer != null &&
               layer.kind == LayerKind.raster &&
@@ -288,7 +287,7 @@ class ToolsMenuBar extends StatelessWidget {
         GlassMenuItem(
           value: () => onSeparate?.call(),
           label: 'Frequency separation…',
-          icon: Icons.layers_outlined,
+          icon: AppIcons.frequencySeparation,
           enabled:
               layer != null &&
               layer.kind == LayerKind.raster &&
@@ -299,44 +298,44 @@ class ToolsMenuBar extends StatelessWidget {
         GlassMenuItem(
           value: () => onCanvasSize?.call(),
           label: 'Canvas size…',
-          icon: Icons.aspect_ratio,
+          icon: AppIcons.canvasSize,
         ),
       ]),
-      _Category('Type', Icons.text_fields, c.tool == ToolType.text, [
+      _Category('Type', AppIcons.text, c.tool == ToolType.text, [
         _tool(c, ToolType.text),
       ]),
-      _Category('Layer', Icons.layers_outlined, false, [
+      _Category('Layer', AppIcons.layers, false, [
         GlassMenuItem(
           value: c.addBlankLayer,
           label: 'New layer',
-          icon: Icons.add,
+          icon: AppIcons.layerAdd,
         ),
         GlassMenuItem(
           value: c.addGroup,
           label: 'New group',
-          icon: Icons.create_new_folder_outlined,
+          icon: AppIcons.groupAdd,
         ),
         GlassMenuItem(
           value: () => c.addAdjustmentLayer(),
           label: 'New adjustment layer',
-          icon: Icons.tune,
+          icon: AppIcons.adjustment,
         ),
         GlassMenuItem(
           value: () => c.addAdjustmentLayer(maskFromSelection: true),
           label: 'Adjustment layer for the selection',
-          icon: Icons.tonality,
+          icon: AppIcons.adjustmentSelection,
           enabled: c.hasSelection,
         ),
         GlassMenuItem(
           value: c.duplicateSelectedLayers,
           label: 'Duplicate',
-          icon: Icons.copy_all_outlined,
+          icon: AppIcons.duplicate,
           enabled: layer != null,
         ),
         GlassMenuItem(
           value: c.deleteSelectedLayers,
           label: 'Delete layer',
-          icon: Icons.delete_outline,
+          icon: AppIcons.trash,
           enabled: c.canDeleteSelected,
           danger: true,
         ),
@@ -344,39 +343,39 @@ class ToolsMenuBar extends StatelessWidget {
         GlassMenuItem(
           value: () => c.groupSelectedLayers(),
           label: 'Group layer',
-          icon: Icons.folder_outlined,
+          icon: AppIcons.group,
           enabled: layer != null,
         ),
         GlassMenuItem(
           value: c.ungroupActive,
           label: 'Ungroup',
-          icon: Icons.folder_off_outlined,
+          icon: AppIcons.ungroup,
           enabled: layer?.isGroup ?? false,
         ),
         GlassMenuItem(
           value: c.toggleActiveClip,
           label: 'Clipping mask',
-          icon: Icons.subdirectory_arrow_right,
+          icon: AppIcons.clip,
           enabled: layer != null && c.canClip(layer),
           checked: layer?.clippedToPrevious ?? false,
         ),
         GlassMenuItem(
           value: c.mergeActiveDown,
           label: 'Merge down',
-          icon: Icons.call_merge,
+          icon: AppIcons.mergeDown,
           enabled: c.canMergeActiveDown,
         ),
         GlassMenuItem(
           value: c.flattenAll,
           label: 'Flatten image',
-          icon: Icons.layers_clear_outlined,
+          icon: AppIcons.flatten,
           enabled: c.doc.allLayers.length > 1,
         ),
         if (onLayerStyle != null)
           GlassMenuItem(
             value: onLayerStyle!,
             label: 'Layer style…',
-            icon: Icons.auto_awesome_outlined,
+            icon: AppIcons.layerStyle,
             enabled: layer?.hasPixels ?? false,
           ),
       ]),
@@ -439,9 +438,7 @@ class ToolsMenuBar extends StatelessWidget {
                   icon: cat.icon,
                   tooltip: '${cat.title} tools',
                   label: showLabels ? cat.title : null,
-                  trailing: showLabels
-                      ? const Icon(Icons.arrow_drop_down)
-                      : null,
+                  trailing: showLabels ? const Icon(AppIcons.down) : null,
                   small: true,
                   flat: true,
                   active: cat.active,
