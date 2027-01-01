@@ -435,7 +435,6 @@ class _EditorScreenState extends State<EditorScreen> {
     // холсту.
     return Stack(
       children: [
-        const Positioned.fill(child: GlassBackground()),
         Positioned.fill(child: _canvasArea(context, safe)),
         Positioned(top: 0, left: 0, right: 0, child: _header(context)),
         // все инструменты по категориям
@@ -580,23 +579,26 @@ class _EditorScreenState extends State<EditorScreen> {
                   const SizedBox(width: 8),
                 ],
                 Flexible(
-                  child: EditableName(
-                    text: c.doc.title,
-                    editing: _editingTitle,
-                    onStartEdit: () => setState(() => _editingTitle = true),
-                    onSubmit: (v) {
-                      setState(() {
-                        _editingTitle = false;
-                        if (v.trim().isNotEmpty) {
-                          c.doc.title = v.trim();
-                          _dirty = true;
-                        }
-                      });
-                    },
-                    onCancel: () => setState(() => _editingTitle = false),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                  child: AdaptiveInk(
+                    builder: (context, ink) => EditableName(
+                      text: c.doc.title,
+                      editing: _editingTitle,
+                      onStartEdit: () => setState(() => _editingTitle = true),
+                      onSubmit: (v) {
+                        setState(() {
+                          _editingTitle = false;
+                          if (v.trim().isNotEmpty) {
+                            c.doc.title = v.trim();
+                            _dirty = true;
+                          }
+                        });
+                      },
+                      onCancel: () => setState(() => _editingTitle = false),
+                      style: TextStyle(
+                        color: ink.text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -1765,113 +1767,127 @@ class _EditorScreenState extends State<EditorScreen> {
           onPointerSignal: _onPointerSignal,
           child: Stack(
             children: [
+              // what shows through the glass: labels above take their colour
+              // from it (the buttons over the canvas stay outside)
               Positioned.fill(
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([
-                    c,
-                    _composite,
-                    _previewRev,
-                    _antsPhase,
-                  ]),
-                  builder: (context, _) {
-                    _composite.sync(
-                      c.doc,
-                      c.revision,
-                      live: c.liveEdit,
-                      overlay: c.transformLifted ? _transformOverlay : null,
-                    );
-                    if (_selectionVer != c.selectionVersion) {
-                      _selectionVer = c.selectionVersion;
-                      _selectionFuture = _makeSelectionImage();
-                    }
-                    if (c.transformActive) _overlayQuad = c.transformQuad;
-                    final framed =
-                        c.transformActive &&
-                        (c.tool == ToolType.transform || c.transformLifted);
-                    return FutureBuilder<ui.Image?>(
-                      future: _selectionFuture,
-                      builder: (context, selSnap) {
-                        return CustomPaint(
-                          painter: _CanvasPainter(
-                            composite: _composite.image,
-                            selectionOverlay: selSnap.data,
-                            docWidth: c.doc.width,
-                            docHeight: c.doc.height,
-                            scale: c.viewScale,
-                            offset: c.viewOffset,
-                            checkerLight: p.isDark
-                                ? const Color(0xFF2A3547)
-                                : const Color(0xFFC7CDD6),
-                            checkerDark: p.isDark
-                                ? const Color(0xFF1D2735)
-                                : const Color(0xFFAEB6C2),
-                            strokePoints: _gesture == _Gesture.brush
-                                ? _strokePoints
-                                : const [],
-                            strokePressures: _strokePressures,
-                            brushSize: c.brushSize,
-                            brushHardness: c.brushHardness,
-                            brushArgb: c.isEditingMask
-                                ? (c.tool == ToolType.eraser
-                                      ? 0xFFFFFFFF
-                                      : 0xFF000000)
-                                : c.foregroundArgb,
-                            brushOpacity: c.brushOpacity,
-                            strokeWidths: _strokeWidths,
-                            dynamics: c.brushDynamics,
-                            erase: _strokeErase,
-                            stamp: c.tool == ToolType.cloneStamp,
-                            stampPicking: c.stampNeedsSample,
-                            stampSource: c.stampSource,
-                            stampDelta: _stampDelta,
-                            lassoPoints: _gesture == _Gesture.lasso
-                                ? _lassoPoints
-                                : const [],
-                            polyPoints: _polyPoints,
-                            polyLive: _polyLive,
-                            polyNearStart: _polyNearStart(),
-                            rectPreview: _gesture == _Gesture.rect
-                                ? Rect.fromPoints(
-                                    _gestureStart ?? Offset.zero,
-                                    _gestureCurrent ?? Offset.zero,
-                                  )
+                child: AdaptiveBackdrop(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const GlassBackground(),
+                      ListenableBuilder(
+                        listenable: Listenable.merge([
+                          c,
+                          _composite,
+                          _previewRev,
+                          _antsPhase,
+                        ]),
+                        builder: (context, _) {
+                          _composite.sync(
+                            c.doc,
+                            c.revision,
+                            live: c.liveEdit,
+                            overlay: c.transformLifted
+                                ? _transformOverlay
                                 : null,
-                            ellipsePreview:
-                                c.tool == ToolType.ellipseSelect &&
-                                _gesture == _Gesture.rect,
-                            gradientStart: _gesture == _Gesture.gradient
-                                ? _gestureStart
-                                : null,
-                            gradientEnd: _gesture == _Gesture.gradient
-                                ? _gestureCurrent
-                                : null,
-                            antEdges: _antEdges,
-                            antsPhase: _antsPhase.value,
-                            cursorDoc: _cursorDoc,
-                            showBrushCursor:
-                                c.tool == ToolType.brush ||
-                                c.tool == ToolType.eraser ||
-                                c.tool == ToolType.cloneStamp,
-                            overlay: _composite.overlay,
-                            overlayQuad: _overlayQuad,
-                            frame: framed ? c.transformQuad : const [],
-                            rotateHandle: framed && c.tool == ToolType.transform
-                                ? _rotateHandle(c.transformQuad)
-                                : null,
-                            frameGrid:
-                                c.transformMode != TransformMode.free &&
-                                c.tool == ToolType.transform,
-                            accentColor: p.accent,
-                            cropRect: c.tool == ToolType.crop
-                                ? c.cropRect
-                                : null,
-                            snapXs: _snapXs,
-                            snapYs: _snapYs,
-                          ),
-                        );
-                      },
-                    );
-                  },
+                          );
+                          if (_selectionVer != c.selectionVersion) {
+                            _selectionVer = c.selectionVersion;
+                            _selectionFuture = _makeSelectionImage();
+                          }
+                          if (c.transformActive) _overlayQuad = c.transformQuad;
+                          final framed =
+                              c.transformActive &&
+                              (c.tool == ToolType.transform ||
+                                  c.transformLifted);
+                          return FutureBuilder<ui.Image?>(
+                            future: _selectionFuture,
+                            builder: (context, selSnap) {
+                              return CustomPaint(
+                                painter: _CanvasPainter(
+                                  composite: _composite.image,
+                                  selectionOverlay: selSnap.data,
+                                  docWidth: c.doc.width,
+                                  docHeight: c.doc.height,
+                                  scale: c.viewScale,
+                                  offset: c.viewOffset,
+                                  checkerLight: p.isDark
+                                      ? const Color(0xFF2A3547)
+                                      : const Color(0xFFC7CDD6),
+                                  checkerDark: p.isDark
+                                      ? const Color(0xFF1D2735)
+                                      : const Color(0xFFAEB6C2),
+                                  strokePoints: _gesture == _Gesture.brush
+                                      ? _strokePoints
+                                      : const [],
+                                  strokePressures: _strokePressures,
+                                  brushSize: c.brushSize,
+                                  brushHardness: c.brushHardness,
+                                  brushArgb: c.isEditingMask
+                                      ? (c.tool == ToolType.eraser
+                                            ? 0xFFFFFFFF
+                                            : 0xFF000000)
+                                      : c.foregroundArgb,
+                                  brushOpacity: c.brushOpacity,
+                                  strokeWidths: _strokeWidths,
+                                  dynamics: c.brushDynamics,
+                                  erase: _strokeErase,
+                                  stamp: c.tool == ToolType.cloneStamp,
+                                  stampPicking: c.stampNeedsSample,
+                                  stampSource: c.stampSource,
+                                  stampDelta: _stampDelta,
+                                  lassoPoints: _gesture == _Gesture.lasso
+                                      ? _lassoPoints
+                                      : const [],
+                                  polyPoints: _polyPoints,
+                                  polyLive: _polyLive,
+                                  polyNearStart: _polyNearStart(),
+                                  rectPreview: _gesture == _Gesture.rect
+                                      ? Rect.fromPoints(
+                                          _gestureStart ?? Offset.zero,
+                                          _gestureCurrent ?? Offset.zero,
+                                        )
+                                      : null,
+                                  ellipsePreview:
+                                      c.tool == ToolType.ellipseSelect &&
+                                      _gesture == _Gesture.rect,
+                                  gradientStart: _gesture == _Gesture.gradient
+                                      ? _gestureStart
+                                      : null,
+                                  gradientEnd: _gesture == _Gesture.gradient
+                                      ? _gestureCurrent
+                                      : null,
+                                  antEdges: _antEdges,
+                                  antsPhase: _antsPhase.value,
+                                  cursorDoc: _cursorDoc,
+                                  showBrushCursor:
+                                      c.tool == ToolType.brush ||
+                                      c.tool == ToolType.eraser ||
+                                      c.tool == ToolType.cloneStamp,
+                                  overlay: _composite.overlay,
+                                  overlayQuad: _overlayQuad,
+                                  frame: framed ? c.transformQuad : const [],
+                                  rotateHandle:
+                                      framed && c.tool == ToolType.transform
+                                      ? _rotateHandle(c.transformQuad)
+                                      : null,
+                                  frameGrid:
+                                      c.transformMode != TransformMode.free &&
+                                      c.tool == ToolType.transform,
+                                  accentColor: p.accent,
+                                  cropRect: c.tool == ToolType.crop
+                                      ? c.cropRect
+                                      : null,
+                                  snapXs: _snapXs,
+                                  snapYs: _snapYs,
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (c.fillArea != null)
