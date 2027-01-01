@@ -29,6 +29,8 @@ Future<void> main(List<String> args) async {
   // --control: let an agent in for this run without changing the setting.
   await AppControl.instance.restore(force: args.contains('--control'));
   AppControl.instance.restoreAgent().ignore();
+  // Glass rims glint as the phone is tilted (Android, iOS).
+  GlassLight.instance.enableTilt();
   runApp(const MultiedyApp());
 }
 
