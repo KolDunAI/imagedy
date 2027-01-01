@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'adaptive_ink.dart';
 import 'glass.dart' show GlassScope;
 
 /// Блок горизонтального списка, который не обрезается краем контейнера.
@@ -22,7 +23,7 @@ class EdgeMelt extends StatelessWidget {
     super.key,
     required this.viewportExtent,
     this.minWidth = 44,
-    required this.color,
+    this.color,
     this.inset = 6,
     required this.child,
   });
@@ -33,22 +34,26 @@ class EdgeMelt extends StatelessWidget {
   /// Ширина, с которой блок начинает сливаться со стенкой.
   final double minWidth;
 
-  /// Цвет капли — заливка блока.
-  final Color color;
+  /// Цвет капли — заливка блока. null — обычное стекло кнопки, которое
+  /// светлеет и темнеет вместе с ней ([AdaptiveInk]).
+  final Color? color;
 
   /// Зазор между концом блока и стенкой контейнера.
   final double inset;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _EdgeMeltBox(
-    position: Scrollable.of(context).position,
-    viewportExtent: viewportExtent,
-    minWidth: minWidth,
-    inset: inset,
-    color: color,
-    dark: GlassScope.paletteOf(context).isDark,
-    child: child,
+  Widget build(BuildContext context) => AdaptiveInk(
+    fill: GlassScope.paletteOf(context).glassFill,
+    builder: (context, p) => _EdgeMeltBox(
+      position: Scrollable.of(context).position,
+      viewportExtent: viewportExtent,
+      minWidth: minWidth,
+      inset: inset,
+      color: color ?? p.glassFill,
+      dark: p.isDark,
+      child: child,
+    ),
   );
 }
 

@@ -13,6 +13,7 @@ import '../io/open_image.dart';
 import '../model/document.dart' show capSize;
 import '../state/editor_controller.dart';
 import 'controls.dart';
+import 'app_icons.dart';
 
 /// Chosen background: settings, and the picture for
 /// [BackgroundKind.picture].
@@ -264,10 +265,14 @@ class _BackgroundDialogState extends State<_BackgroundDialog> {
             runSpacing: 8,
             children: [
               for (final (kind, label, icon) in const [
-                (BackgroundKind.color, 'Colour', Icons.format_color_fill),
-                (BackgroundKind.picture, 'Picture', Icons.image_outlined),
-                (BackgroundKind.blurredPhoto, 'Blur photo', Icons.blur_on),
-                (BackgroundKind.transparent, 'None', Icons.grid_4x4),
+                (BackgroundKind.color, 'Colour', AppIcons.fill),
+                (BackgroundKind.picture, 'Picture', AppIcons.image),
+                (
+                  BackgroundKind.blurredPhoto,
+                  'Blur photo',
+                  AppIcons.blurredPhoto,
+                ),
+                (BackgroundKind.transparent, 'None', AppIcons.transparent),
               ])
                 GlassButton(
                   key: ValueKey('background.${kind.name}'),

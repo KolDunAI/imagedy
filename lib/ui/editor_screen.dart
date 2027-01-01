@@ -43,6 +43,7 @@ import 'layer_dock.dart';
 import 'layer_style_dialog.dart';
 import 'tool_options.dart';
 import 'tools_menu.dart';
+import 'app_icons.dart';
 
 /// Main editor shell following the design guides: the canvas is the
 /// main content and fills the available space first; header, tool dock
@@ -570,7 +571,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 if (widget.onClose != null) ...[
                   GlassButton(
                     key: const ValueKey('backToProjects'),
-                    icon: Icons.grid_view_rounded,
+                    icon: AppIcons.projects,
                     tooltip: 'Projects (saves)',
                     small: true,
                     flat: true,
@@ -578,7 +579,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                   const SizedBox(width: 4),
                 ] else ...[
-                  Icon(Icons.photo_filter_outlined, color: p.accent, size: 22),
+                  Icon(AppIcons.layers, color: p.accent, size: 22),
                   const SizedBox(width: 8),
                 ],
                 Flexible(
@@ -607,7 +608,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
                 const SizedBox(width: 8),
                 GlassButton(
-                  icon: Icons.add,
+                  icon: AppIcons.newDocument,
                   tooltip: 'New document',
                   label: compact ? null : 'New',
                   small: true,
@@ -616,7 +617,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
                 const SizedBox(width: 6),
                 GlassButton(
-                  icon: Icons.folder_open,
+                  icon: AppIcons.openImage,
                   tooltip: 'Open image',
                   label: compact ? null : 'Open',
                   small: true,
@@ -626,7 +627,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 const Spacer(),
                 GlassButton(
                   key: _exportKey,
-                  icon: Icons.ios_share,
+                  icon: AppIcons.share,
                   tooltip: 'Save / share PNG',
                   label: compact ? null : 'Save / Share',
                   small: true,
@@ -642,7 +643,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
                 const SizedBox(width: 6),
                 GlassButton(
-                  icon: Icons.brightness_6,
+                  icon: AppIcons.theme,
                   tooltip: 'Theme: ${widget.themeModeLabel}',
                   small: true,
                   flat: true,
@@ -658,15 +659,19 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Selection boolean modes (shown with the selection tools).
   static const _selectionModes = [
-    (SelectionCombine.replace, Icons.crop_square, 'New selection'),
-    (SelectionCombine.add, Icons.add_box_outlined, 'Add to selection'),
+    (SelectionCombine.replace, AppIcons.selectionNew, 'New selection'),
+    (SelectionCombine.add, AppIcons.selectionAdd, 'Add to selection'),
     (
       SelectionCombine.subtract,
-      Icons.indeterminate_check_box_outlined,
+      AppIcons.selectionSubtract,
       'Subtract from selection',
     ),
-    (SelectionCombine.intersect, Icons.join_inner, 'Intersect with selection'),
-    (SelectionCombine.xor, Icons.join_full, 'Exclude overlap (XOR)'),
+    (
+      SelectionCombine.intersect,
+      AppIcons.selectionIntersect,
+      'Intersect with selection',
+    ),
+    (SelectionCombine.xor, AppIcons.selectionXor, 'Exclude overlap (XOR)'),
   ];
 
   StretchDockItem _dockButton(
@@ -717,7 +722,7 @@ class _EditorScreenState extends State<EditorScreen> {
   List<StretchDockItem> get _dockHeader => [
     _dockButton(
       'undo',
-      Icons.undo,
+      AppIcons.undo,
       'Undo',
       'Undo',
       c.canUndo ? c.undo : null,
@@ -725,7 +730,7 @@ class _EditorScreenState extends State<EditorScreen> {
     ),
     _dockButton(
       'redo',
-      Icons.redo,
+      AppIcons.redo,
       'Redo',
       'Redo',
       c.canRedo ? c.redo : null,
@@ -744,7 +749,7 @@ class _EditorScreenState extends State<EditorScreen> {
           if (sel)
             _dockButton(
               'deselect',
-              Icons.deselect,
+              AppIcons.deselect,
               'Deselect',
               'Deselect',
               c.clearSelection,
@@ -758,7 +763,7 @@ class _EditorScreenState extends State<EditorScreen> {
         [
           _dockButton(
             'moveSnap',
-            Icons.straighten,
+            AppIcons.snap,
             c.moveSnap ? 'Snap to edges: on' : 'Snap to edges: off',
             'Snap to edges',
             () => c.setMoveSnap(!c.moveSnap),
@@ -768,7 +773,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'fillVoids',
-            Icons.healing,
+            AppIcons.aiFillHole,
             c.fillVoidsAfterTransform
                 ? 'AI fill of the hole left behind: on'
                 : 'AI fill of the hole left behind: off',
@@ -786,7 +791,7 @@ class _EditorScreenState extends State<EditorScreen> {
         [
           _dockButton(
             'stampSample',
-            Icons.my_location,
+            AppIcons.stampSample,
             c.stampNeedsSample
                 ? 'Tap the place to copy from'
                 : 'Take a new sample',
@@ -797,7 +802,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'stampAligned',
-            Icons.link,
+            AppIcons.stampAligned,
             c.stampAligned
                 ? 'Sample follows the brush: on'
                 : 'Every stroke starts at the sample',
@@ -809,7 +814,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'stampAllLayers',
-            Icons.layers_outlined,
+            AppIcons.layersAll,
             c.stampAllLayers ? 'Copy from all layers' : 'Copy from this layer',
             'All layers',
             () => c.setStampAllLayers(!c.stampAllLayers),
@@ -822,7 +827,7 @@ class _EditorScreenState extends State<EditorScreen> {
         [
           _dockButton(
             'aiFillRun',
-            Icons.auto_fix_normal_outlined,
+            AppIcons.aiFillSelection,
             'Fill selection with AI',
             'Fill selection',
             c.hasSelection && !c.fillBusy && !c.refineBusy ? _aiFill : null,
@@ -847,7 +852,7 @@ class _EditorScreenState extends State<EditorScreen> {
         [
           _dockButton(
             'selectAll',
-            Icons.select_all,
+            AppIcons.selectAll,
             'Select all',
             'Select all',
             c.selectAll,
@@ -856,7 +861,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'invertSelection',
-            Icons.flip,
+            AppIcons.selectInvert,
             'Invert selection',
             'Invert',
             c.invertSelection,
@@ -865,7 +870,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'selectionEdge',
-            Icons.open_in_full,
+            AppIcons.selectEdge,
             'Grow, shrink, soften edge',
             'Edge',
             c.hasSelection ? _selectionEdge : null,
@@ -876,7 +881,7 @@ class _EditorScreenState extends State<EditorScreen> {
         [
           _dockButton(
             'refineEdges',
-            Icons.face_retouching_natural,
+            AppIcons.refineEdges,
             'Refine edges with AI (hair, soft edges)',
             'Refine edges',
             c.hasSelection && !c.refineBusy && !c.fillBusy
@@ -887,7 +892,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'copyToLayer',
-            Icons.copy,
+            AppIcons.selectionToLayer,
             'Copy selection to a new layer and move it',
             'Copy to new layer',
             c.hasSelection ? () => _selectionToLayer(cut: false) : null,
@@ -896,7 +901,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'cutToLayer',
-            Icons.content_cut,
+            AppIcons.cutToLayer,
             'Cut selection to a new layer and move it',
             'Cut to new layer',
             c.hasSelection ? () => _selectionToLayer(cut: true) : null,
@@ -926,7 +931,7 @@ class _EditorScreenState extends State<EditorScreen> {
       [
         _dockButton(
           'cancelTool',
-          Icons.close,
+          AppIcons.close,
           'Put the tool away',
           'Cancel tool',
           c.cancelTool,
@@ -937,7 +942,7 @@ class _EditorScreenState extends State<EditorScreen> {
         [
           _dockButton(
             'polyUndoPoint',
-            Icons.backspace_outlined,
+            AppIcons.removePoint,
             'Remove the last point',
             'Remove last point',
             _polyPoints.isEmpty ? null : _polyBackspace,
@@ -946,7 +951,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           _dockButton(
             'polyCancel',
-            Icons.cancel_outlined,
+            AppIcons.dropPoints,
             'Drop all points',
             'Drop all points',
             _polyPoints.isEmpty ? null : _cancelPoly,
@@ -976,8 +981,13 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     return [
       [
-        button('apply', Icons.check, 'Apply transform', _applyTransform),
-        button('cancel', Icons.close, 'Cancel transform', c.dismissTransform),
+        button('apply', AppIcons.check, 'Apply transform', _applyTransform),
+        button(
+          'cancel',
+          AppIcons.close,
+          'Cancel transform',
+          c.dismissTransform,
+        ),
       ],
       [
         for (final (mode, icon, label) in transformModes)
@@ -993,7 +1003,7 @@ class _EditorScreenState extends State<EditorScreen> {
         if (c.transformMode == TransformMode.free)
           button(
             'keepRatio',
-            Icons.aspect_ratio,
+            AppIcons.keepRatio,
             c.transformKeepRatio
                 ? 'Keep proportions: on'
                 : 'Keep proportions: off',
@@ -1002,29 +1012,29 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         button(
           'left',
-          Icons.rotate_90_degrees_ccw,
+          AppIcons.rotateLeft,
           'Rotate 90° left',
           () => c.changeTransform((q) => quadRotated(q, -math.pi / 2)),
         ),
         button(
           'right',
-          Icons.rotate_90_degrees_cw_outlined,
+          AppIcons.rotateRight,
           'Rotate 90° right',
           () => c.changeTransform((q) => quadRotated(q, math.pi / 2)),
         ),
         button(
           'flipH',
-          Icons.flip,
+          AppIcons.flipH,
           'Flip left to right',
           () => c.changeTransform((q) => quadFlipped(q, horizontal: true)),
         ),
         button(
           'flipV',
-          Icons.swap_vert,
+          AppIcons.flipV,
           'Flip upside down',
           () => c.changeTransform((q) => quadFlipped(q, horizontal: false)),
         ),
-        button('reset', Icons.restart_alt, 'Reset the frame', c.resetTransform),
+        button('reset', AppIcons.reset, 'Reset the frame', c.resetTransform),
       ],
     ];
   }
@@ -1047,7 +1057,7 @@ class _EditorScreenState extends State<EditorScreen> {
     return [
       _dockButton(
         'maskLink',
-        layer.maskLinked ? Icons.link : Icons.link_off,
+        layer.maskLinked ? AppIcons.link : AppIcons.linkOff,
         layer.maskLinked
             ? 'Mask moves with the image'
             : 'Mask is separate from the image',
@@ -1058,8 +1068,8 @@ class _EditorScreenState extends State<EditorScreen> {
         stretch: false,
       ),
       if (!layer.maskLinked) ...[
-        target(EditTarget.pixels, Icons.image_outlined, 'Take the image only'),
-        target(EditTarget.mask, Icons.gradient, 'Take the mask only'),
+        target(EditTarget.pixels, AppIcons.image, 'Take the image only'),
+        target(EditTarget.mask, AppIcons.mask, 'Take the mask only'),
       ],
     ];
   }
@@ -1459,12 +1469,12 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Crop aspect ratios (free, original, 1:1, 4:3, 3:2, 16:9).
   static const _cropRatios = [
-    (null, Icons.crop_free, 'Free ratio'),
-    (-1.0, Icons.crop_original, 'Original ratio'),
-    (1.0, Icons.crop_square, '1:1'),
-    (4 / 3, Icons.crop_landscape, '4:3'),
-    (3 / 2, Icons.crop_3_2, '3:2'),
-    (16 / 9, Icons.crop_16_9, '16:9'),
+    (null, AppIcons.cropFree, 'Free ratio'),
+    (-1.0, AppIcons.cropOriginal, 'Original ratio'),
+    (1.0, AppIcons.crop1x1, '1:1'),
+    (4 / 3, AppIcons.crop4x3, '4:3'),
+    (3 / 2, AppIcons.crop3x2, '3:2'),
+    (16 / 9, AppIcons.crop16x9, '16:9'),
   ];
 
   bool _ratioActive(double? r) {
@@ -1491,7 +1501,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       _dockButton(
         'crop.flip',
-        Icons.screen_rotation_alt,
+        AppIcons.cropFlip,
         'Swap orientation',
         'Swap orientation',
         c.flipCropAspect,
@@ -1502,7 +1512,7 @@ class _EditorScreenState extends State<EditorScreen> {
     [
       _dockButton(
         'crop.delete',
-        Icons.delete_sweep_outlined,
+        AppIcons.cropDelete,
         c.cropDeletePixels
             ? 'Delete cropped pixels: on'
             : 'Delete cropped pixels: off (kept off-canvas)',
@@ -1514,7 +1524,7 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
       _dockButton(
         'crop.fill',
-        Icons.healing,
+        AppIcons.cropAiFill,
         c.cropFillEmpty
             ? 'AI fill of new empty areas: on'
             : 'AI fill of new empty areas: off',
@@ -1526,7 +1536,7 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
       _dockButton(
         'crop.content',
-        Icons.fit_screen,
+        AppIcons.cropContent,
         'Frame the filled pixels',
         'Fit to content',
         c.cropContentBounds == null ? null : c.cropToContent,
@@ -1535,7 +1545,7 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
       _dockButton(
         'crop.reset',
-        Icons.restart_alt,
+        AppIcons.reset,
         'Reset the frame',
         'Reset',
         c.resetCrop,
@@ -1544,7 +1554,7 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
       _dockButton(
         'crop.apply',
-        Icons.check,
+        AppIcons.check,
         'Apply crop',
         'Apply crop',
         c.fillBusy ? null : _applyCrop,
@@ -1669,12 +1679,12 @@ class _EditorScreenState extends State<EditorScreen> {
     if (!_toolSettingsOpen) {
       return GlassButton(
         key: const ValueKey('toolSettingsToggle'),
-        icon: Icons.tune,
+        icon: AppIcons.settings,
         tooltip: 'Tool settings',
         label: c.tool == ToolType.none
             ? 'Tool settings'
             : '${c.tool.label} settings',
-        trailing: const Icon(Icons.expand_less),
+        trailing: const Icon(AppIcons.up),
         small: true,
         onPressed: () => setState(() => _toolSettingsOpen = true),
       );
@@ -1710,7 +1720,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   // wide and highlighted so it is easy to find and hit
                   GlassButton(
                     key: const ValueKey('toolSettingsCollapse'),
-                    icon: Icons.expand_more,
+                    icon: AppIcons.down,
                     tooltip: 'Collapse tool settings',
                     label: 'Hide',
                     width: 112,
@@ -1937,7 +1947,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     GlassButton(
-                      icon: Icons.fit_screen,
+                      icon: AppIcons.fitView,
                       tooltip: 'Fit document to canvas',
                       small: true,
                       bare: true,
@@ -1945,7 +1955,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     const SizedBox(width: 6),
                     GlassButton(
-                      icon: Icons.zoom_out,
+                      icon: AppIcons.zoomOut,
                       tooltip: 'Zoom out',
                       small: true,
                       bare: true,
@@ -1953,7 +1963,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                     const SizedBox(width: 6),
                     GlassButton(
-                      icon: Icons.zoom_in,
+                      icon: AppIcons.zoomIn,
                       tooltip: 'Zoom in',
                       small: true,
                       bare: true,

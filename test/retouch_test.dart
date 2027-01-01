@@ -5,7 +5,8 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerHoverEvent, kPrimaryStylusButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:material_ui/material_ui.dart' show Icons, ValueKey;
+import 'package:material_ui/material_ui.dart' show ValueKey;
+import 'package:multiedy/ui/app_icons.dart';
 import 'package:multiedy/engine/paint_ops.dart';
 import 'package:multiedy/engine/retouch.dart';
 import 'package:multiedy/engine/selection.dart';
@@ -278,7 +279,7 @@ void main() {
         a: 255,
       ));
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byIcon(Icons.my_location).first);
+      await tester.tap(find.byIcon(AppIcons.stampSample).first);
       await _settle(tester);
       expect(c.stampNeedsSample, isTrue);
     });

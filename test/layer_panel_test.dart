@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glass_ui/glass_ui.dart' show GlassSlider, StretchDock;
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
+import 'package:multiedy/ui/app_icons.dart';
 import 'package:multiedy/engine/compositor.dart';
 import 'package:multiedy/engine/preview.dart';
 import 'package:multiedy/main.dart';
@@ -199,10 +200,7 @@ void main() {
       expect(rect.right, lessThanOrEqualTo(tester.getRect(_addButton).left));
       final count = c.doc.layers.length;
       await tester.tap(
-        find.descendant(
-          of: _options,
-          matching: find.byIcon(Icons.create_new_folder_outlined),
-        ),
+        find.descendant(of: _options, matching: find.byIcon(AppIcons.groupAdd)),
       );
       await _settle(tester);
       expect(c.doc.layers.length, count + 1);

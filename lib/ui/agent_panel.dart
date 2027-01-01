@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../acp/agent_chat.dart';
+import 'app_icons.dart';
 
 /// The panel of agent_client_protocol_chat on glass. The package speaks
 /// Russian, so the texts given to it here are Russian too.
@@ -47,7 +48,11 @@ class EditorAgentPanel extends StatelessWidget {
             bridge: canRunLocalAgents ? chat.bridge : null,
             onClose: onClose,
             attachments: [
-              ChatAttachment('Картинка с холста', Icons.image, chat.canvasPng),
+              ChatAttachment(
+                'Картинка с холста',
+                AppIcons.image,
+                chat.canvasPng,
+              ),
             ],
             ui: AgentUi(
               introText:

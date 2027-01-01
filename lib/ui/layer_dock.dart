@@ -19,6 +19,7 @@ import 'adjustment_panel.dart';
 import 'controls.dart';
 import 'layer_style_dialog.dart';
 import 'solo.dart';
+import 'app_icons.dart';
 
 /// Layers as a dock on the right edge (same behaviour as the tools dock):
 /// every layer is a rounded thumbnail with the image's aspect ratio. The
@@ -178,17 +179,17 @@ class LayerDockState extends State<LayerDock> {
       const GlassMenuItem(
         value: 'add',
         label: 'Select layer',
-        icon: Icons.add_task,
+        icon: AppIcons.layerSelect,
       ),
       const GlassMenuItem(
         value: 'range',
         label: 'Select all layers up to this',
-        icon: Icons.playlist_add_check,
+        icon: AppIcons.layerSelectRange,
       ),
       const GlassMenuItem(
         value: 'only',
         label: 'Select only this layer',
-        icon: Icons.check_box_outlined,
+        icon: AppIcons.layerSelectOnly,
       ),
     ]);
     switch (v) {
@@ -214,8 +215,10 @@ class LayerDockState extends State<LayerDock> {
         child: Center(
           child: Icon(
             l.isGroup
-                ? ((_expanded[l.id] ?? true) ? Icons.folder_open : Icons.folder)
-                : Icons.tune,
+                ? ((_expanded[l.id] ?? true)
+                      ? AppIcons.groupOpen
+                      : AppIcons.group)
+                : AppIcons.adjustment,
             size: 20,
             color: l.visible ? p.text : p.textMuted,
           ),
@@ -294,7 +297,7 @@ class LayerDockState extends State<LayerDock> {
             left: -7,
             bottom: -5,
             child: Icon(
-              Icons.subdirectory_arrow_right,
+              AppIcons.clip,
               size: 14,
               color: c.clipBaseOf(l) != null ? p.accent : p.textMuted,
             ),
@@ -303,7 +306,7 @@ class LayerDockState extends State<LayerDock> {
           Positioned(
             right: 1,
             top: 1,
-            child: Icon(Icons.visibility_off, size: 11, color: p.textMuted),
+            child: Icon(AppIcons.eyeOff, size: 11, color: p.textMuted),
           ),
       ],
     );
@@ -313,7 +316,7 @@ class LayerDockState extends State<LayerDock> {
         if (showEye)
           _miniIcon(
             context,
-            l.visible ? Icons.visibility : Icons.visibility_off_outlined,
+            l.visible ? AppIcons.eye : AppIcons.eyeOff,
             l.visible ? 'Hide layer' : 'Show layer',
             () {
               l.visible = !l.visible;
@@ -323,7 +326,7 @@ class LayerDockState extends State<LayerDock> {
         if (showEye && l.isGroup)
           _miniIcon(
             context,
-            (_expanded[l.id] ?? true) ? Icons.expand_less : Icons.expand_more,
+            (_expanded[l.id] ?? true) ? AppIcons.up : AppIcons.down,
             (_expanded[l.id] ?? true) ? 'Collapse group' : 'Expand group',
             () => setState(() => _expanded[l.id] = !(_expanded[l.id] ?? true)),
           ),
@@ -521,7 +524,7 @@ class LayerDockState extends State<LayerDock> {
               alignment: WrapAlignment.spaceBetween,
               children: [
                 _button(
-                  Icons.subdirectory_arrow_right,
+                  AppIcons.clip,
                   l.clippedToPrevious
                       ? 'Release clipping mask'
                       : 'Clipping mask: show only inside the layer / group '
@@ -532,12 +535,12 @@ class LayerDockState extends State<LayerDock> {
                   active: l.clippedToPrevious,
                 ),
                 _button(
-                  Icons.copy_all_outlined,
+                  AppIcons.duplicate,
                   many > 1 ? 'Duplicate $many layers' : 'Duplicate layer',
                   c.duplicateSelectedLayers,
                 ),
                 _button(
-                  Icons.delete_outline,
+                  AppIcons.trash,
                   many > 1 ? 'Delete $many layers' : 'Delete layer',
                   c.canDeleteSelected
                       ? () {
@@ -548,21 +551,17 @@ class LayerDockState extends State<LayerDock> {
                   danger: true,
                 ),
                 if (many > 1)
-                  _button(
-                    Icons.create_new_folder_outlined,
-                    'Group $many layers',
-                    () {
-                      c.groupSelectedLayers();
-                      open(null);
-                    },
-                  ),
+                  _button(AppIcons.groupAdd, 'Group $many layers', () {
+                    c.groupSelectedLayers();
+                    open(null);
+                  }),
                 _button(
-                  Icons.drive_file_rename_outline,
+                  AppIcons.rename,
                   'Rename layer (double tap)',
                   () => _renameDialog(context, l),
                 ),
                 _button(
-                  l.locked ? Icons.lock : Icons.lock_open,
+                  l.locked ? AppIcons.lock : AppIcons.unlock,
                   l.locked ? 'Unlock layer' : 'Lock layer',
                   () {
                     l.locked = !l.locked;
@@ -571,29 +570,29 @@ class LayerDockState extends State<LayerDock> {
                   active: l.locked,
                 ),
                 _button(
-                  Icons.arrow_upward,
+                  AppIcons.layerUp,
                   'Move up',
                   () => c.moveActiveLayer(1),
                 ),
                 _button(
-                  Icons.arrow_downward,
+                  AppIcons.layerDown,
                   'Move down',
                   () => c.moveActiveLayer(-1),
                 ),
                 _button(
-                  Icons.call_merge,
+                  AppIcons.mergeDown,
                   'Merge down',
                   c.canMergeActiveDown ? c.mergeActiveDown : null,
                 ),
                 if (l.mask == null)
                   _button(
-                    Icons.add_photo_alternate_outlined,
+                    AppIcons.maskAdd,
                     'Add mask (from the selection if there is one)',
                     () => c.addLayerMask(l, fromSelection: c.hasSelection),
                   )
                 else ...[
                   _button(
-                    maskEditing ? Icons.check : Icons.brush_outlined,
+                    maskEditing ? AppIcons.check : AppIcons.maskPaint,
                     maskEditing
                         ? 'Done painting the mask'
                         : 'Paint on the mask (brush hides, eraser shows)',
@@ -603,12 +602,12 @@ class LayerDockState extends State<LayerDock> {
                     active: maskEditing,
                   ),
                   _button(
-                    l.maskEnabled ? Icons.visibility : Icons.visibility_off,
+                    l.maskEnabled ? AppIcons.eye : AppIcons.eyeOff,
                     l.maskEnabled ? 'Disable mask' : 'Enable mask',
                     () => c.setMaskEnabled(l, !l.maskEnabled),
                   ),
                   _button(
-                    l.maskLinked ? Icons.link : Icons.link_off,
+                    l.maskLinked ? AppIcons.link : AppIcons.linkOff,
                     l.maskLinked
                         ? 'Unlink mask (move and transform it separately)'
                         : 'Link mask (moves and transforms with the image)',
@@ -616,24 +615,20 @@ class LayerDockState extends State<LayerDock> {
                     active: l.maskLinked,
                   ),
                   _button(
-                    Icons.invert_colors,
+                    AppIcons.maskInvert,
                     'Invert mask',
                     () => c.invertLayerMask(l),
                   ),
                   _button(
-                    Icons.hide_image_outlined,
+                    AppIcons.maskRemove,
                     'Remove mask',
                     () => c.removeLayerMask(l),
                   ),
                 ],
                 if (l.isGroup) ...[
+                  _button(AppIcons.ungroup, 'Ungroup', c.ungroupActive),
                   _button(
-                    Icons.folder_off_outlined,
-                    'Ungroup',
-                    c.ungroupActive,
-                  ),
-                  _button(
-                    Icons.layers_outlined,
+                    AppIcons.rasterizeGroup,
                     'Rasterize group',
                     c.rasterizeActiveGroup,
                   ),
@@ -641,12 +636,12 @@ class LayerDockState extends State<LayerDock> {
                 if (l.kind == LayerKind.text) ...[
                   if (widget.onEditTextLayer != null)
                     _button(
-                      Icons.edit,
+                      AppIcons.editText,
                       'Edit text',
                       () => widget.onEditTextLayer!(l),
                     ),
                   _button(
-                    Icons.image_outlined,
+                    AppIcons.rasterize,
                     'Rasterize text',
                     () => c.rasterizeTextLayer(l),
                   ),
@@ -667,7 +662,7 @@ class LayerDockState extends State<LayerDock> {
             if (l.isAdjustment) ...[
               const SizedBox(height: 6),
               GlassButton(
-                icon: Icons.tune,
+                icon: AppIcons.adjustment,
                 tooltip: 'Edit the colour correction',
                 label: 'Adjustment…',
                 expand: true,
@@ -681,7 +676,7 @@ class LayerDockState extends State<LayerDock> {
               const SizedBox(height: 6),
               GlassButton(
                 key: const ValueKey('layerStyleButton'),
-                icon: Icons.auto_awesome_outlined,
+                icon: AppIcons.layerStyle,
                 tooltip: 'Layer style: stroke, shadow, glow, bevel…',
                 label: fxOn ? 'Layer style · on' : 'Layer style',
                 expand: true,
@@ -783,30 +778,30 @@ class LayerDockState extends State<LayerDock> {
       GlassMenuItem(
         value: 'groupActive',
         label: 'Group the active layer',
-        icon: Icons.create_new_folder_outlined,
+        icon: AppIcons.groupAdd,
         enabled: c.activeLayer != null,
       ),
       GlassMenuItem(
         value: 'merge',
         label: 'Merge down',
-        icon: Icons.call_merge,
+        icon: AppIcons.mergeDown,
         enabled: c.canMergeActiveDown,
       ),
       GlassMenuItem(
         value: 'flatten',
         label: 'Flatten all layers',
-        icon: Icons.layers_clear_outlined,
+        icon: AppIcons.flatten,
         enabled: c.doc.allLayers.length > 1,
       ),
       const GlassMenuItem(
         value: 'import',
         label: 'Import image as layer',
-        icon: Icons.photo_library_outlined,
+        icon: AppIcons.importImage,
       ),
       const GlassMenuItem(
         value: 'paste',
         label: 'Paste image as layer',
-        icon: Icons.content_paste,
+        icon: AppIcons.paste,
       ),
     ]);
     switch (v) {
@@ -843,26 +838,21 @@ class LayerDockState extends State<LayerDock> {
             onPinned: widget.onAddPinned,
             options: [
               _addOption(
-                Icons.note_add_outlined,
+                AppIcons.layerAdd,
                 'New layer',
                 'Layer',
                 c.addBlankLayer,
               ),
+              _addOption(AppIcons.groupAdd, 'New group', 'Group', c.addGroup),
               _addOption(
-                Icons.create_new_folder_outlined,
-                'New group',
-                'Group',
-                c.addGroup,
-              ),
-              _addOption(
-                Icons.tune,
+                AppIcons.adjustment,
                 'New adjustment layer (colour correction of everything below)',
                 'Adjustment',
                 c.addAdjustmentLayer,
               ),
               Builder(
                 builder: (bctx) => _addOption(
-                  Icons.more_horiz,
+                  AppIcons.more,
                   'More layer commands',
                   null,
                   () => _moreMenu(bctx),
@@ -978,7 +968,7 @@ class _AddLayerButtonState extends State<_AddLayerButton> {
           ),
           GlassButton(
             key: const ValueKey('addLayerButton'),
-            icon: Icons.add,
+            icon: AppIcons.plus,
             tooltip: _pinned ? 'Hide the options' : 'Add a layer or group',
             small: true,
             active: _pinned,
