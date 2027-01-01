@@ -25,6 +25,7 @@ library;
 export 'src/app_theme.dart';
 export 'src/editable_name.dart';
 export 'src/edge_interaction.dart';
+export 'src/edge_melt.dart';
 export 'src/edge_merge.dart';
 export 'src/edge_stable.dart';
 export 'src/glass.dart';

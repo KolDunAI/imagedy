@@ -108,7 +108,10 @@ class _EditorScreenState extends State<EditorScreen> {
   String _fittedForKey = '';
 
   /// Высота шапки с её внешними отступами (кнопка 48 + карточка 8 + верх 8).
-  static const double _headerExtent = 64.0;
+  static const double _headerExtent = 64.0 + _panelGap;
+
+  /// Free space between the floating panels at the top.
+  static const double _panelGap = 8.0;
 
   // Composite / selection-overlay caches
   final CompositeFeed<_Overlay> _composite = CompositeFeed();
@@ -353,8 +356,8 @@ class _EditorScreenState extends State<EditorScreen> {
   // ---------------------------------------------------------------------------
   // Layout
 
-  /// Top menu strip (categories) below the header.
-  static const double _menuExtent = 64.0;
+  /// Top menu strip below the header, with the gap after it.
+  static const double _menuExtent = 58.0 + _panelGap;
 
   /// Where the layer dock and the tools dock start.
   static const double _layerDockTop = _headerExtent + _menuExtent;
@@ -464,7 +467,7 @@ class _EditorScreenState extends State<EditorScreen> {
         // options of the tool / selection: own bar under the menu
         if (bar.isNotEmpty)
           Positioned(
-            top: _headerExtent + _menuExtent - 2,
+            top: _headerExtent + _menuExtent,
             left: 8,
             right: 8,
             child: Align(

@@ -377,7 +377,8 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
       if (entries.isNotEmpty) entries.add(null);
       entries.addAll(group);
     }
-    final line = GlassScope.paletteOf(context).glassBorder;
+    final p = GlassScope.paletteOf(context);
+    final labels = widget.showLabels;
     return GlassCard(
       radius: 18,
       padding: EdgeInsets.zero,
@@ -386,40 +387,52 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
         child: SizedBox(
           height: 58,
           // lazy: about fifty buttons, only the visible ones are built
-          child: ListView.separated(
-            controller: _scroll,
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.hardEdge,
-            physics: const ClampingScrollPhysics(),
-            // room for the glow of the active button inside the clip
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            itemCount: entries.length,
-            separatorBuilder: (_, _) =>
-                SizedBox(width: widget.showLabels ? 10 : 4),
-            itemBuilder: (context, i) {
-              final it = entries[i];
-              if (it == null) {
-                return Center(
-                  child: Container(
-                    width: 1,
-                    height: 24,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    color: line,
+          child: LayoutBuilder(
+            builder: (context, box) => ListView.separated(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.hardEdge,
+              physics: const ClampingScrollPhysics(),
+              // room for the glow of the active button inside the clip
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => SizedBox(width: labels ? 10 : 4),
+              itemBuilder: (context, i) {
+                final it = entries[i];
+                if (it == null) {
+                  return Center(
+                    child: Container(
+                      width: 1,
+                      height: 24,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      color: p.glassBorder,
+                    ),
+                  );
+                }
+                // a button crossing the edge gets narrower, then melts into it
+                return EdgeMelt(
+                  viewportExtent: box.maxWidth,
+                  minWidth: labels ? 66 : 44,
+                  color: it.checked
+                      ? p.activeFill
+                      : it.danger && it.enabled
+                      ? const Color(0xFFB3261E)
+                      : p.glassFill,
+                  child: GlassButton(
+                    key: ValueKey('menu.${it.label}'),
+                    icon: it.icon!,
+                    tooltip: it.label,
+                    label: labels ? it.label : null,
+                    labelOverflow: TextOverflow.fade,
+                    small: true,
+                    flat: true,
+                    danger: it.danger,
+                    active: it.checked,
+                    onPressed: it.enabled ? it.value : null,
                   ),
                 );
-              }
-              return GlassButton(
-                key: ValueKey('menu.${it.label}'),
-                icon: it.icon!,
-                tooltip: it.label,
-                label: widget.showLabels ? it.label : null,
-                small: true,
-                flat: true,
-                danger: it.danger,
-                active: it.checked,
-                onPressed: it.enabled ? it.value : null,
-              );
-            },
+              },
+            ),
           ),
         ),
       ),

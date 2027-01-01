@@ -18,7 +18,10 @@ Future<Finder> showMenuEntry(WidgetTester tester, String label) async {
     scrollable: list,
     maxScrolls: 200,
   );
-  await tester.pump();
+  // near the edge the button may still be coming out of it
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   return button;
 }
 

@@ -127,6 +127,8 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             scrolling list, no submenus (groups split by thin
                             lines; captions from 700 dp, below it icons only,
                             so every entry needs its own icon);
+                            at the edge a button narrows, then melts into it
+                            (EdgeMelt in glass_ui);
                             SelectionBar: selection tools + boolean modes +
                             select all/invert + red Deselect; toolIcon().
     layer_dock.dart         Layers as a right-edge StretchDock: rounded thumbs

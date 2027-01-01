@@ -278,7 +278,12 @@ class GlassButton extends StatefulWidget {
     this.bare = false,
     this.flat = false,
     this.pinnable = false,
+    this.labelOverflow = TextOverflow.ellipsis,
   });
+
+  /// Что делать с подписью, которой не хватает места. `fade` не меняет
+  /// ширину рывками по буквам — для кнопок, которые плавно сужаются.
+  final TextOverflow labelOverflow;
 
   /// Кнопка-переключатель, которая может «закрепиться» (инструмент,
   /// режим): только такие увеличиваются при нажатии и тянутся к
@@ -612,7 +617,8 @@ class _GlassButtonState extends State<GlassButton>
                 child: Text(
                   widget.label!,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: widget.labelOverflow != TextOverflow.fade,
+                  overflow: widget.labelOverflow,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
