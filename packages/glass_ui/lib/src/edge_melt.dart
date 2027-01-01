@@ -97,8 +97,8 @@ class RenderEdgeMelt extends RenderProxyBox {
   set position(ScrollPosition v) {
     if (v == _position) return;
     if (attached) {
-      _position.removeListener(_check);
-      v.addListener(_check);
+      _position.removeListener(_onScroll);
+      v.addListener(_onScroll);
     }
     _position = v;
   }
@@ -121,13 +121,13 @@ class RenderEdgeMelt extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _position.addListener(_check);
+    _position.addListener(_onScroll);
     checkAfterFrame();
   }
 
   @override
   void detach() {
-    _position.removeListener(_check);
+    _position.removeListener(_onScroll);
     super.detach();
   }
 
@@ -135,6 +135,13 @@ class RenderEdgeMelt extends RenderProxyBox {
   void dispose() {
     _opacity.layer = null;
     super.dispose();
+  }
+
+  /// Сдвигает блок сразу, а после раскладки сверяет: при большом прыжке
+  /// список мог пересчитать места блоков.
+  void _onScroll() {
+    _check();
+    checkAfterFrame();
   }
 
   /// Места соседей известны только после раскладки списка.

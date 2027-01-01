@@ -80,6 +80,8 @@ void main() {
   testWidgets('no empty space at the edges at any scroll position', (t) async {
     for (final labels in [true, false]) {
       await pump(t, labels: labels);
+      scroll.jumpTo(0);
+      await t.pumpAndSettle();
       for (var x = 0.0; x < 500; x += 3) {
         scroll.jumpTo(x);
         await t.pump();
