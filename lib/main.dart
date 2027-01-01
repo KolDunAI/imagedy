@@ -116,7 +116,8 @@ class _MultiedyAppState extends State<MultiedyApp> {
             : GlassPalette.light;
         return GlassScope(
           palette: palette,
-          child: child ?? const SizedBox.shrink(),
+          // above the navigator, so dialogs and menus follow the pointer too
+          child: MagneticPointerHost(child: child ?? const SizedBox.shrink()),
         );
       },
       home: widget.editorOnly

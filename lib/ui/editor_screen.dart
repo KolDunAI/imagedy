@@ -324,7 +324,6 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
-    MagneticPointer.instance.reset();
     AppControl.instance.detachEditor(_session);
     _lifecycle.dispose();
     _antsTimer?.cancel();
@@ -385,22 +384,18 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: false,
-        // Глобальный трекер указателя для MagneticMorph — из библиотеки
-        // (один хост и один тикер на всё приложение).
-        body: MagneticPointerHost(
-          child: MouseRegion(
-            onExit: (_) => _dockPointer.value = null,
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerHover: _feedPointer,
-              onPointerMove: _feedPointer,
-              onPointerDown: _feedPointer,
-              onPointerUp: _pointerUp,
-              onPointerCancel: _pointerUp,
-              child: LayoutBuilder(
-                builder: (context, constraints) =>
-                    _layout(context, constraints),
-              ),
+        // MagneticPointerHost стоит над навигатором, в main.dart.
+        body: MouseRegion(
+          onExit: (_) => _dockPointer.value = null,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerHover: _feedPointer,
+            onPointerMove: _feedPointer,
+            onPointerDown: _feedPointer,
+            onPointerUp: _pointerUp,
+            onPointerCancel: _pointerUp,
+            child: LayoutBuilder(
+              builder: (context, constraints) => _layout(context, constraints),
             ),
           ),
         ),
