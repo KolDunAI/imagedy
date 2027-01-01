@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/filters.dart';
@@ -29,7 +31,7 @@ IconData toolIcon(ToolType t) => switch (t) {
   ToolType.magneticLasso => Icons.attractions_outlined,
   ToolType.wandSelect => Icons.auto_fix_normal,
   ToolType.aiSelect => Icons.auto_awesome,
-  ToolType.autoRefineSelect => Icons.auto_fix_high,
+  ToolType.autoRefineSelect => Icons.center_focus_strong,
   ToolType.text => Icons.text_fields,
 };
 
@@ -54,20 +56,11 @@ const selectionTools = [
   ToolType.autoRefineSelect,
 ];
 
-/// One category of the top menu.
-class _Category {
-  const _Category(this.title, this.icon, this.active, this.items);
-  final String title;
-  final IconData icon;
-  final bool active;
-  final List<GlassMenuItem<VoidCallback>> items;
-}
-
-/// Top menu: every tool and command, grouped by category (Move, Select,
-/// Brush, Fill, Colour, Type, Layer). A category button opens its menu; it is
-/// highlighted while one of its tools is active and shows that tool's
-/// icon.
-class ToolsMenuBar extends StatelessWidget {
+/// Top menu: every tool and command in one horizontal scrolling list, without
+/// submenus. Thin lines separate the groups (move, select, brush, fill,
+/// colour, image, type, layer). With [showLabels] the buttons have captions,
+/// otherwise only icons, so no two entries may share an icon.
+class ToolsMenuBar extends StatefulWidget {
   const ToolsMenuBar({
     super.key,
     required this.controller,
@@ -109,6 +102,34 @@ class ToolsMenuBar extends StatelessWidget {
   /// Open "Generate picture…".
   final VoidCallback? onGenerate;
 
+  @override
+  State<ToolsMenuBar> createState() => _ToolsMenuBarState();
+}
+
+class _ToolsMenuBarState extends State<ToolsMenuBar> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// An ordinary mouse wheel scrolls the list sideways.
+  void _onSignal(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || e.scrollDelta.dy == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+      if (!_scroll.hasClients) return;
+      final pos = _scroll.position;
+      _scroll.jumpTo(
+        (pos.pixels + e.scrollDelta.dy).clamp(
+          pos.minScrollExtent,
+          pos.maxScrollExtent,
+        ),
+      );
+    });
+  }
+
   GlassMenuItem<VoidCallback> _tool(EditorController c, ToolType t) =>
       GlassMenuItem<VoidCallback>(
         value: () => c.setTool(t),
@@ -117,29 +138,21 @@ class ToolsMenuBar extends StatelessWidget {
         checked: c.tool == t,
       );
 
-  List<_Category> _categories(BuildContext context) {
-    final c = controller;
+  List<List<GlassMenuItem<VoidCallback>>> _groups(BuildContext context) {
+    final c = widget.controller;
     final layer = c.activeLayer;
-    final sel = c.tool.isSelection;
     return [
-      _Category(
-        'Move',
-        c.tool.group == ToolGroup.move ? toolIcon(c.tool) : Icons.open_with,
-        c.tool.group == ToolGroup.move,
-        [
-          for (final t in ToolGroup.move.tools) _tool(c, t),
-          GlassMenuItem(
-            value: c.cancelTool,
-            label: 'No tool — pan',
-            icon: Icons.pan_tool_outlined,
-            checked: c.tool == ToolType.none,
-          ),
-        ],
-      ),
-      _Category('Select', sel ? toolIcon(c.tool) : Icons.highlight_alt, sel, [
-        const GlassMenuItem.header('Selection tools'),
+      [
+        for (final t in ToolGroup.move.tools) _tool(c, t),
+        GlassMenuItem(
+          value: c.cancelTool,
+          label: 'No tool — pan',
+          icon: Icons.pan_tool_outlined,
+          checked: c.tool == ToolType.none,
+        ),
+      ],
+      [
         for (final t in ToolGroup.select.tools) _tool(c, t),
-        const GlassMenuItem.header('Selection'),
         GlassMenuItem(
           value: c.selectAll,
           label: 'Select all',
@@ -153,11 +166,11 @@ class ToolsMenuBar extends StatelessWidget {
         GlassMenuItem(
           value: () => c.selectLayerShape(),
           label: "Select the layer's shape",
-          icon: Icons.layers_outlined,
+          icon: Icons.category_outlined,
           enabled: layer != null && layer.kind == LayerKind.raster,
         ),
         GlassMenuItem(
-          value: () => onSelectionEdge?.call(),
+          value: () => widget.onSelectionEdge?.call(),
           label: 'Grow, shrink, soften edge…',
           icon: Icons.open_in_full,
           enabled: c.hasSelection,
@@ -184,39 +197,27 @@ class ToolsMenuBar extends StatelessWidget {
         GlassMenuItem(
           value: c.deleteSelection,
           label: 'Delete selected pixels',
-          icon: Icons.delete_outline,
+          icon: Icons.backspace_outlined,
           enabled: c.hasSelection,
         ),
         GlassMenuItem(
           value: c.fillSelectionWithForeground,
           label: 'Fill with primary colour',
-          icon: Icons.format_color_fill,
+          icon: Icons.format_paint,
           enabled: layer != null && !layer.locked,
         ),
-      ]),
-      _Category(
-        'Brush',
-        c.tool.group == ToolGroup.brush ? toolIcon(c.tool) : Icons.brush,
-        c.tool.group == ToolGroup.brush,
-        [for (final t in ToolGroup.brush.tools) _tool(c, t)],
-      ),
-      _Category(
-        'Fill',
-        c.tool.group == ToolGroup.fill
-            ? toolIcon(c.tool)
-            : Icons.format_color_fill,
-        c.tool.group == ToolGroup.fill,
-        [
-          for (final t in ToolGroup.fill.tools) _tool(c, t),
-          GlassMenuItem(
-            value: () => onAiFill?.call(),
-            label: 'Fill selection with AI',
-            icon: Icons.auto_fix_normal_outlined,
-            enabled: c.hasSelection && !c.fillBusy,
-          ),
-        ],
-      ),
-      _Category('Colour', Icons.palette_outlined, false, [
+      ],
+      [for (final t in ToolGroup.brush.tools) _tool(c, t)],
+      [
+        for (final t in ToolGroup.fill.tools) _tool(c, t),
+        GlassMenuItem(
+          value: () => widget.onAiFill?.call(),
+          label: 'Fill selection with AI',
+          icon: Icons.assistant_outlined,
+          enabled: c.hasSelection && !c.fillBusy,
+        ),
+      ],
+      [
         GlassMenuItem(
           value: c.swapColors,
           label: 'Swap colours',
@@ -240,18 +241,17 @@ class ToolsMenuBar extends StatelessWidget {
             c.setSecondaryColor(r.$2);
           },
           label: 'Pick colours…',
-          icon: Icons.colorize_outlined,
+          icon: Icons.palette_outlined,
         ),
-      ]),
-      _Category('Image', Icons.photo_outlined, false, [
-        const GlassMenuItem.header('Filters'),
+      ],
+      [
         for (final (kind, icon) in const [
           (FilterKind.blur, Icons.blur_on),
           (FilterKind.denoise, Icons.grain),
           (FilterKind.sharpen, Icons.details),
         ])
           GlassMenuItem(
-            value: () => onFilter?.call(kind),
+            value: () => widget.onFilter?.call(kind),
             label: '${filterTitle(kind)}…',
             icon: icon,
             enabled:
@@ -260,16 +260,14 @@ class ToolsMenuBar extends StatelessWidget {
                 !layer.locked &&
                 !c.filterBusy,
           ),
-        const GlassMenuItem.header('AI'),
         GlassMenuItem(
-          value: () => onGenerate?.call(),
+          value: () => widget.onGenerate?.call(),
           label: 'Generate picture…',
-          icon: Icons.auto_awesome,
+          icon: Icons.add_photo_alternate_outlined,
           enabled: !c.filterBusy && !c.fillBusy && !c.refineBusy,
         ),
-        const GlassMenuItem.header('Background'),
         GlassMenuItem(
-          value: () => onReplaceBackground?.call(),
+          value: () => widget.onReplaceBackground?.call(),
           label: 'Replace background…',
           icon: Icons.wallpaper,
           enabled:
@@ -278,34 +276,24 @@ class ToolsMenuBar extends StatelessWidget {
               !layer.locked &&
               !c.filterBusy,
         ),
-        const GlassMenuItem.header('Retouch'),
         GlassMenuItem(
-          value: () => c.setTool(ToolType.cloneStamp),
-          label: 'Clone stamp',
-          icon: toolIcon(ToolType.cloneStamp),
-          checked: c.tool == ToolType.cloneStamp,
-        ),
-        GlassMenuItem(
-          value: () => onSeparate?.call(),
+          value: () => widget.onSeparate?.call(),
           label: 'Frequency separation…',
-          icon: Icons.layers_outlined,
+          icon: Icons.graphic_eq,
           enabled:
               layer != null &&
               layer.kind == LayerKind.raster &&
               !layer.locked &&
               !c.filterBusy,
         ),
-        const GlassMenuItem.header('Canvas'),
         GlassMenuItem(
-          value: () => onCanvasSize?.call(),
+          value: () => widget.onCanvasSize?.call(),
           label: 'Canvas size…',
           icon: Icons.aspect_ratio,
         ),
-      ]),
-      _Category('Type', Icons.text_fields, c.tool == ToolType.text, [
-        _tool(c, ToolType.text),
-      ]),
-      _Category('Layer', Icons.layers_outlined, false, [
+      ],
+      [_tool(c, ToolType.text)],
+      [
         GlassMenuItem(
           value: c.addBlankLayer,
           label: 'New layer',
@@ -329,7 +317,7 @@ class ToolsMenuBar extends StatelessWidget {
         ),
         GlassMenuItem(
           value: c.duplicateSelectedLayers,
-          label: 'Duplicate',
+          label: 'Duplicate layer',
           icon: Icons.copy_all_outlined,
           enabled: layer != null,
         ),
@@ -340,7 +328,6 @@ class ToolsMenuBar extends StatelessWidget {
           enabled: c.canDeleteSelected,
           danger: true,
         ),
-        const GlassMenuItem.header('Structure'),
         GlassMenuItem(
           value: () => c.groupSelectedLayers(),
           label: 'Group layer',
@@ -372,134 +359,69 @@ class ToolsMenuBar extends StatelessWidget {
           icon: Icons.layers_clear_outlined,
           enabled: c.doc.allLayers.length > 1,
         ),
-        if (onLayerStyle != null)
+        if (widget.onLayerStyle != null)
           GlassMenuItem(
-            value: onLayerStyle!,
+            value: widget.onLayerStyle!,
             label: 'Layer style…',
-            icon: Icons.auto_awesome_outlined,
+            icon: Icons.style_outlined,
             enabled: layer?.hasPixels ?? false,
           ),
-      ]),
+      ],
     ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final cats = _categories(context);
+    final entries = <GlassMenuItem<VoidCallback>?>[]; // null = separator
+    for (final group in _groups(context)) {
+      if (entries.isNotEmpty) entries.add(null);
+      entries.addAll(group);
+    }
+    final line = GlassScope.paletteOf(context).glassBorder;
     return GlassCard(
       radius: 18,
       padding: EdgeInsets.zero,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // Category buttons always come first; the rest of the width is
-          // filled with the categories' own tools and commands, taken in
-          // turn from each category, as many as fit.
-          const pad = 16.0, inlineW = 48.0, gap = 4.0;
-          double catW(_Category cat) =>
-              showLabels ? 116 + 8.5 * cat.title.length : 48;
-          var used = pad;
-          for (final cat in cats) {
-            used += catW(cat) + gap;
-          }
-          final pools = [
-            for (final cat in cats)
-              [
-                for (final it in cat.items)
-                  if (it.value != null && it.icon != null) it,
-              ],
-          ];
-          final picked = [
-            for (final _ in cats) <GlassMenuItem<VoidCallback>>[],
-          ];
-          final avail = box.maxWidth.isFinite ? box.maxWidth : 0.0;
-          var room = avail - used - 8; // separator
-          var round = 0;
-          var added = true;
-          while (added && room >= inlineW + gap) {
-            added = false;
-            for (var ci = 0; ci < cats.length; ci++) {
-              if (round < pools[ci].length && room >= inlineW + gap) {
-                picked[ci].add(pools[ci][round]);
-                room -= inlineW + gap;
-                added = true;
-              }
-            }
-            round++;
-          }
-          final children = <Widget>[];
-          for (var ci = 0; ci < cats.length; ci++) {
-            final cat = cats[ci];
-            if (ci > 0) {
-              children.add(const SizedBox(width: gap));
-            }
-            children.add(
-              Builder(
-                builder: (bctx) => GlassButton(
-                  key: ValueKey('menu.${cat.title}'),
-                  icon: cat.icon,
-                  tooltip: '${cat.title} tools',
-                  label: showLabels ? cat.title : null,
-                  trailing: showLabels
-                      ? const Icon(Icons.arrow_drop_down)
-                      : null,
-                  small: true,
-                  flat: true,
-                  active: cat.active,
-                  onPressed: () async {
-                    final box = bctx.findRenderObject() as RenderBox?;
-                    final at = box == null
-                        ? Offset.zero
-                        : box.localToGlobal(Offset(0, box.size.height));
-                    final run = await showGlassMenu<VoidCallback>(
-                      context,
-                      at,
-                      cat.items,
-                      width: 270,
-                    );
-                    run?.call();
-                  },
-                ),
-              ),
-            );
-            for (final it in picked[ci]) {
-              children.add(const SizedBox(width: gap));
-              children.add(
-                GlassButton(
-                  key: ValueKey('menuInline.${it.label}'),
-                  icon: it.icon!,
-                  tooltip: it.label,
-                  small: true,
-                  flat: true,
-                  active: it.checked,
-                  onPressed: it.enabled ? it.value : null,
-                ),
-              );
-            }
-            if (ci < cats.length - 1 && picked[ci].isNotEmpty) {
-              children.add(const SizedBox(width: gap));
-              children.add(
-                Container(
-                  width: 1,
-                  height: 24,
-                  color: Colors.white.withValues(alpha: 0.15),
-                ),
-              );
-            }
-          }
-          return SingleChildScrollView(
+      child: Listener(
+        onPointerSignal: _onSignal,
+        child: SizedBox(
+          height: 58,
+          // lazy: about fifty buttons, only the visible ones are built
+          child: ListView.separated(
+            controller: _scroll,
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.hardEdge,
             physics: const ClampingScrollPhysics(),
             // room for the glow of the active button inside the clip
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: (avail - 16).clamp(0, double.infinity),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: children),
-            ),
-          );
-        },
+            itemCount: entries.length,
+            separatorBuilder: (_, _) =>
+                SizedBox(width: widget.showLabels ? 10 : 4),
+            itemBuilder: (context, i) {
+              final it = entries[i];
+              if (it == null) {
+                return Center(
+                  child: Container(
+                    width: 1,
+                    height: 24,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    color: line,
+                  ),
+                );
+              }
+              return GlassButton(
+                key: ValueKey('menu.${it.label}'),
+                icon: it.icon!,
+                tooltip: it.label,
+                label: widget.showLabels ? it.label : null,
+                small: true,
+                flat: true,
+                danger: it.danger,
+                active: it.checked,
+                onPressed: it.enabled ? it.value : null,
+              );
+            },
+          ),
+        ),
       ),
     );
   }

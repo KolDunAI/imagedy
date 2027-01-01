@@ -16,6 +16,8 @@ import 'package:multiedy/state/editor_controller.dart';
 import 'package:multiedy/ui/color_swatches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'menu_helper.dart';
+
 img.Image _noise(int w, int h, {bool softEdge = false}) {
   final random = math.Random(3);
   final m = img.Image(width: w, height: h, numChannels: 4);
@@ -372,13 +374,7 @@ void main() {
       await tester.tap(toggle);
       expect(BrushPrefs.instance.penOnly, isTrue);
       await _settle(tester);
-      final menu = find.byKey(const ValueKey('menu.Image'));
-      await tester.ensureVisible(menu);
-      await _settle(tester);
-      await tester.tap(menu);
-      await _settle(tester);
-      await tester.tap(find.text('Frequency separation…').last);
-      await _settle(tester);
+      await tapMenuEntry(tester, 'Frequency separation…');
       expect(find.byKey(const ValueKey('filterPreview')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

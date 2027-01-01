@@ -1,11 +1,19 @@
-import 'dart:ui' show Size;
+import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glass_ui/glass_ui.dart' show GlassButton;
 import 'package:material_ui/material_ui.dart'
-    show Element, Switch, Tooltip, ValueKey;
+    show
+        Element,
+        IconData,
+        Scrollable,
+        ScrollableState,
+        Switch,
+        Tooltip,
+        ValueKey;
 import 'package:multiedy/main.dart';
 import 'package:multiedy/ui/adjustment_panel.dart';
 import 'package:multiedy/ui/color_swatches.dart';
@@ -13,6 +21,8 @@ import 'package:multiedy/ui/layer_style_dialog.dart';
 import 'package:multiedy/ui/tool_options.dart';
 import 'package:multiedy/ui/tools_menu.dart';
 import 'package:multiedy/state/editor_controller.dart' show ToolType;
+
+import 'menu_helper.dart';
 
 /// GlassButton tooltips exclude themselves from semantics, so match the
 /// Tooltip widget directly.
@@ -57,6 +67,9 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.pump();
   await tester.tap(f, warnIfMissed: false);
 }
+
+ToolType _menuTool(WidgetTester tester) =>
+    tester.widget<ToolsMenuBar>(find.byType(ToolsMenuBar)).controller.tool;
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -152,21 +165,55 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('$label: top menu holds the tools by category', (tester) async {
+    testWidgets('$label: top menu is one list of all tools', (tester) async {
       await _boot(tester, size);
-      await _tap(tester, find.byKey(const ValueKey('menu.Brush')));
-      await _settle(tester);
-      await _tap(tester, find.text('Eraser').last);
-      await _settle(tester);
-      await _tap(tester, find.byKey(const ValueKey('menu.Select')));
-      await _settle(tester);
-      expect(find.text('Magnetic lasso'), findsOneWidget);
-      expect(find.text('Select all'), findsOneWidget);
-      await _tap(tester, find.text('Magnetic lasso').last);
-      await _settle(tester);
+      await tapMenuEntry(tester, 'Eraser');
+      expect(_menuTool(tester), ToolType.eraser);
+      await tapMenuEntry(tester, 'Magnetic lasso');
+      expect(_menuTool(tester), ToolType.magneticLasso);
       expect(_tip('Put the tool away'), findsOneWidget);
       expect(_tip('Add to selection'), findsOneWidget);
+      await tapMenuEntry(tester, 'New group');
+      final menu = find.byType(ToolsMenuBar);
+      expect(
+        find.descendant(of: menu, matching: find.text('New group')),
+        size.width < 700 ? findsNothing : findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$label: every menu entry has its own icon; the wheel '
+        'scrolls the menu', (tester) async {
+      await _boot(tester, size);
+      final menu = find.byType(ToolsMenuBar);
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: menu, matching: find.byType(Scrollable)),
+          )
+          .position;
+      final icons = <String, IconData>{};
+      final mouse = TestPointer(1, PointerDeviceKind.mouse);
+      mouse.hover(tester.getCenter(menu));
+      while (true) {
+        final buttons = find.descendant(
+          of: menu,
+          matching: find.byType(GlassButton),
+        );
+        for (final b in tester.widgetList<GlassButton>(buttons)) {
+          icons[b.tooltip] = b.icon;
+        }
+        final before = position.pixels;
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 300)));
+        await tester.pump();
+        if (position.pixels == before) break;
+      }
+      expect(position.pixels, position.maxScrollExtent);
+      expect(
+        icons.keys,
+        containsAll(['Move / Pan', 'Select all', 'Flatten image']),
+      );
+      expect(icons.length, greaterThan(40));
+      expect(icons.values.toSet().length, icons.length, reason: '$icons');
     });
 
     testWidgets('$label: tapping a layer opens its controls; layer style '

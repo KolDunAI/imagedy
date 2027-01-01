@@ -123,8 +123,10 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             magnetic lasso sessions), shortcuts, dialogs.
                             Narrow (<600): quick tools = bottom strip.
                             A root Listener feeds _dockPointer (docks stretch).
-    tools_menu.dart         ToolsMenuBar: every tool/command by category (Move,
-                            Select, Paint, Colour, Type, Layer) in glass menus;
+    tools_menu.dart         ToolsMenuBar: every tool/command in ONE horizontal
+                            scrolling list, no submenus (groups split by thin
+                            lines; captions from 700 dp, below it icons only,
+                            so every entry needs its own icon);
                             SelectionBar: selection tools + boolean modes +
                             select all/invert + red Deselect; toolIcon().
     layer_dock.dart         Layers as a right-edge StretchDock: rounded thumbs

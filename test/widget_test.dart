@@ -28,7 +28,7 @@ void main() {
     expect(find.byIcon(Icons.brush), findsWidgets);
     // tools dock (left) + layer dock (right)
     expect(find.byType(StretchDock), findsNWidgets(2));
-    expect(find.byKey(const ValueKey('menu.Select')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu.Move / Pan')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
