@@ -71,6 +71,28 @@ void main() {
     expect((_dark(t, 'A'), _dark(t, 'B')), (false, true));
   });
 
+  testWidgets('the glass of the button switches with its text', (t) async {
+    Color fill(String label) {
+      final boxes = t.widgetList<AnimatedContainer>(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      return boxes
+          .map((b) => b.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((d) => d.border != null && d.color != null)
+          .color!;
+    }
+
+    await t.pumpWidget(_app(GlassPalette.dark));
+    _backdrop(255, 0);
+    await t.pumpAndSettle();
+    expect(fill('A').a, greaterThan(0.4));
+    expect(fill('B'), GlassPalette.dark.glassFill);
+  });
+
   testWidgets('opaque glass keeps the colour of the theme', (t) async {
     await t.pumpWidget(_app(GlassPalette.dark, solid: true));
     _backdrop(255, 255);
