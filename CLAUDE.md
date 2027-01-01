@@ -62,7 +62,8 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             MagneticPointerHost + MagneticMorph (global spring
                             ticker, buttons attract to pointer by shift+scale;
                             no contour deformation — clips broke hit-testing),
-                            GlassRim: button rims with a moving glint
+                            GlassRim: button and GlassCard (panel: true)
+                            rims with a moving glint
                             (shaders/glass_rim.frag, all renderers), light from
                             GlassLight = pointer + phone tilt (sensors_plus,
                             enableTilt() in main),
