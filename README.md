@@ -28,8 +28,11 @@ Features:
 - **Adjustments** (active layer, or within the selection) — interactive
   **curves** editor (tap to add points, double-tap removes, presets),
   **levels** (black point / white point / gamma with live histogram),
-  and **tone/white balance** (temperature, tint, exposure, brightness,
-  contrast, saturation) with a preview.
+  **tone/white balance** (temperature, tint, exposure, brightness,
+  contrast, highlights, shadows, saturation), **single colours** (hue,
+  saturation, brightness and contrast of reds, oranges, … magentas) and
+  **colour grading** (tint and brightness of shadows, midtones and
+  highlights) with a live preview.
 - **Text** — tap to place text; size/colour/bold/italic; becomes an
   editable text layer (re-edit from the Layers panel).
 - **Files** — New (preset/custom sizes), Open image (PNG/JPEG/WebP/…),

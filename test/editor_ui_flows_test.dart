@@ -81,6 +81,9 @@ Future<void> _selectTool(WidgetTester tester) async {
   await _settle(tester);
 }
 
+/// From the right edge of an open layer's row to its picture.
+const _thumb = Offset(24, 0);
+
 void main() {
   for (final size in const [Size(1400, 900), Size(480, 900)]) {
     final label = size.width < 600 ? 'narrow' : 'wide';
@@ -238,7 +241,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Layer style · on'), findsOneWidget);
       // tapping the open layer again closes it
-      await _tap(tester, tile.first);
+      await tester.tapAt(tester.getRect(tile.first).centerRight - _thumb);
       await _settle(tester);
       expect(find.byKey(const ValueKey('layerControls')), findsNothing);
       // a tap anywhere outside the controls closes them too

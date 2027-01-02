@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +17,11 @@ class SoloHost extends StatefulWidget {
 
   /// True when a control starts being dragged, false when it is released.
   final ValueChanged<bool>? onChanged;
+
+  /// Hides (true) or shows the menu around [context] without a control that
+  /// stays; null outside of a menu.
+  static ValueChanged<bool>? hiderOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_SoloScope>()?.host._set;
 
   @override
   State<SoloHost> createState() => _SoloHostState();
@@ -68,7 +75,8 @@ class Solo extends StatefulWidget {
 
   final Widget child;
 
-  /// What to show above the hidden menu; [child] by default.
+  /// What to show above the hidden menu, in the same box as [child] and
+  /// right over the picture: no panel behind it. [child] by default.
   final Widget? copy;
 
   @override
@@ -113,16 +121,16 @@ class SoloState extends State<Solo> {
   Widget build(BuildContext context) => OverlayPortal(
     controller: _portal,
     overlayChildBuilder: (context) => Positioned.fromRect(
-      rect: _rect.inflate(8),
+      rect: _rect,
       child: IgnorePointer(
         child: ExcludeSemantics(
           child: Material(
+            key: const ValueKey('soloControl'),
             type: MaterialType.transparency,
-            child: GlassCard(
-              key: const ValueKey('soloControl'),
-              clear: true,
-              radius: 16,
-              padding: const EdgeInsets.all(8),
+            // in the tree this is still inside the hidden panel, but it
+            // lies on the picture: text takes its colour from that alone
+            child: GlassSurface(
+              fill: Colors.transparent,
               child: widget.copy ?? widget.child,
             ),
           ),
@@ -130,6 +138,80 @@ class SoloState extends State<Solo> {
       ),
     ),
     child: widget.child,
+  );
+}
+
+/// A soft dark edge around [child], in its own shape: white and coloured
+/// lines stay visible on a light picture without a panel behind them.
+class SoloShade extends StatelessWidget {
+  const SoloShade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      Positioned.fill(
+        child: ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
+          child: ColorFiltered(
+            colorFilter: const ColorFilter.mode(
+              Color(0xB3000000),
+              BlendMode.srcIn,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+      child,
+    ],
+  );
+}
+
+/// The current value on a small piece of clear glass. Like a button, the
+/// glass and its text switch between light and dark with the picture below.
+class SoloValue extends StatelessWidget {
+  const SoloValue(this.text, {super.key, required this.width});
+
+  static const height = 32.0;
+
+  final String text;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: AdaptiveInk(
+      fill: GlassScope.paletteOf(context).solidFill
+          .withValues(alpha: Dims.clearFill),
+      builder: (context, p) => GlassScope(
+        palette: p,
+        light: GlassScope.lightOf(context),
+        child: GlassCard(
+          key: const ValueKey('soloValue'),
+          clear: true,
+          radius: height / 2,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: kMonoFont,
+                  fontFamilyFallback: kMonoFallback,
+                  color: p.text,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
@@ -153,7 +235,8 @@ Future<void> showLiveSettingsDialog(
       maxWidth: maxWidth,
       content: content,
       actions: [
-        FilledButton(
+        GlassTextButton(
+          primary: true,
           onPressed: () => Navigator.of(ctx).pop(),
           child: const Text('Done'),
         ),

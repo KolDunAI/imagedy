@@ -423,6 +423,12 @@ abstract final class AppIcons {
   /// Curves.
   static const curves = IconData(0xeb8a, fontFamily: _font);
 
+  /// Single colours.
+  static const colorMix = IconData(0xeba8, fontFamily: _font);
+
+  /// Colour grading.
+  static const colorGrading = IconData(0xeba9, fontFamily: _font);
+
   /// Settings.
   static const settings = IconData(0xeb8b, fontFamily: _font);
 
@@ -511,5 +517,5 @@ abstract final class AppIcons {
   static const onDevice = IconData(0xeba7, fontFamily: _font);
 
   /// Glass settings.
-  static const glass = IconData(0xeba8, fontFamily: _font);
+  static const glass = IconData(0xebaa, fontFamily: _font);
 }

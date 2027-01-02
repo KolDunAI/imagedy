@@ -209,6 +209,10 @@ enum SelectionModel {
 /// How [EditorController.changeSelectionEdge] moves the edge.
 enum SelectionChange { grow, shrink, feather, closeGaps }
 
+/// Place of a moved layer relative to another one (see
+/// [EditorController.moveLayers]); into = at the top of a group.
+enum LayerPlace { above, below, into }
+
 class EditorController extends ChangeNotifier {
   EditorController({PhotoDocument? initial}) {
     doc = initial ?? PhotoDocument.demo();
@@ -391,6 +395,9 @@ class EditorController extends ChangeNotifier {
   // --- View transform ------------------------------------------------------
   double viewScale = 1;
   Offset viewOffset = Offset.zero;
+
+  /// Point of the document under a point of the window; set by the canvas.
+  Offset Function(Offset global)? globalToDoc;
 
   // --- AI ------------------------------------------------------------------
   final MobileSamSegmenter _segmenter = MobileSamSegmenter();
@@ -1285,6 +1292,56 @@ class EditorController extends ChangeNotifier {
       container.insert(neighbourIdx, layer);
     }
     _touch();
+  }
+
+  /// Put the layers [ids] (kept in their order) at a [place] relative to
+  /// [anchorId]; without an anchor: at the very top ([LayerPlace.above]) or
+  /// bottom of the stack. False when nothing changes.
+  bool moveLayers(Set<String> ids, LayerPlace place, String? anchorId) {
+    final moved = [
+      for (final l in doc.allLayers)
+        if (ids.contains(l.id) && !_hasSelectedAncestor(l.id, ids)) l,
+    ];
+    if (moved.isEmpty) return false;
+    final movedIds = {for (final l in moved) l.id};
+    // a group cannot go into itself
+    if (anchorId != null &&
+        (movedIds.contains(anchorId) ||
+            _hasSelectedAncestor(anchorId, movedIds))) {
+      return false;
+    }
+    final List<PhotoLayer> target;
+    PhotoLayer? anchor;
+    if (anchorId == null) {
+      target = doc.layers;
+    } else {
+      final pos = doc.positionOf(anchorId);
+      if (pos == null) return false;
+      anchor = pos.$1[pos.$2];
+      if (place == LayerPlace.into) {
+        if (!anchor.isGroup) return false;
+        target = anchor.children!;
+        anchor = null;
+      } else {
+        target = pos.$1;
+      }
+    }
+    final next = target.where((l) => !movedIds.contains(l.id)).toList();
+    final at = anchor == null
+        ? (place == LayerPlace.below ? 0 : next.length)
+        : next.indexOf(anchor) + (place == LayerPlace.above ? 1 : 0);
+    next.insertAll(at, moved);
+    if (listEquals(next, target)) return false;
+    pushHistory();
+    for (final l in moved) {
+      final pos = doc.positionOf(l.id)!;
+      pos.$1.removeAt(pos.$2);
+    }
+    target
+      ..clear()
+      ..addAll(next);
+    _touch();
+    return true;
   }
 
   bool get canMergeActiveDown {

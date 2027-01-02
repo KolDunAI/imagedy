@@ -4,9 +4,12 @@ import 'dart:ui' show Offset;
 import 'package:image/image.dart' as img;
 
 import 'blend.dart';
+import 'color_grade.dart';
 import 'selection.dart';
 
-/// A tone curve: control points in the unit square (x = input, y = output).
+/// A tone curve: control points in the unit square (x = input, y = output),
+/// joined by a smooth line that never leaves the range between two
+/// neighbouring points.
 /// Evaluated as a 256-entry LUT with piecewise-linear interpolation;
 /// missing endpoints are pinned to (0,0) and (1,1).
 class CurvesAdjustment {
@@ -46,32 +49,65 @@ class CurvesAdjustment {
     _ => CurvesAdjustment(),
   };
 
-  List<int> buildLut() {
+  /// The curve as a function of the input, both 0..1. The editor draws it
+  /// and [buildLut] applies it, so the line shown is the correction made.
+  ///
+  /// Monotone cubic interpolation (Fritsch–Butland slopes, as in PCHIP): a
+  /// plain cubic spline would swing past the points and invert tones.
+  double Function(double x) evaluator() {
     final pts = List<Offset>.of(points)..sort((a, b) => a.dx.compareTo(b.dx));
     if (pts.isEmpty || pts.first.dx > 0) pts.insert(0, const Offset(0, 0));
     if (pts.last.dx < 1) pts.add(const Offset(1, 1));
-    final lut = List<int>.filled(256, 0);
-    for (var i = 0; i < 256; i++) {
-      final x = i / 255;
-      double y;
-      if (x <= pts.first.dx) {
-        y = pts.first.dy;
-      } else if (x >= pts.last.dx) {
-        y = pts.last.dy;
-      } else {
-        y = 1;
-        for (var s = 0; s + 1 < pts.length; s++) {
-          final a = pts[s], b = pts[s + 1];
-          if (x >= a.dx && x <= b.dx) {
-            final t = b.dx == a.dx ? 0.0 : (x - a.dx) / (b.dx - a.dx);
-            y = a.dy + (b.dy - a.dy) * t;
-            break;
-          }
-        }
-      }
-      lut[i] = (y.clamp(0.0, 1.0) * 255).round();
+    // two points at one input: the later one wins
+    for (var i = pts.length - 2; i >= 0; i--) {
+      if (pts[i + 1].dx - pts[i].dx < 1e-6) pts.removeAt(i);
     }
-    return lut;
+    final n = pts.length;
+    if (n == 1) return (_) => pts.first.dy.clamp(0.0, 1.0);
+    final h = [for (var i = 0; i + 1 < n; i++) pts[i + 1].dx - pts[i].dx];
+    final d = [
+      for (var i = 0; i + 1 < n; i++) (pts[i + 1].dy - pts[i].dy) / h[i],
+    ];
+    final m = List<double>.filled(n, d.first);
+    if (n > 2) {
+      for (var i = 1; i + 1 < n; i++) {
+        final w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1];
+        m[i] = d[i - 1] * d[i] <= 0
+            ? 0
+            : (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+      }
+      m[0] = _endSlope(h[0], h[1], d[0], d[1]);
+      m[n - 1] = _endSlope(h[n - 2], h[n - 3], d[n - 2], d[n - 3]);
+    }
+    return (x) {
+      if (x <= pts.first.dx) return pts.first.dy.clamp(0.0, 1.0);
+      if (x >= pts.last.dx) return pts.last.dy.clamp(0.0, 1.0);
+      var s = 0;
+      while (x > pts[s + 1].dx) {
+        s++;
+      }
+      final t = (x - pts[s].dx) / h[s];
+      final t2 = t * t, t3 = t2 * t;
+      final y =
+          (2 * t3 - 3 * t2 + 1) * pts[s].dy +
+          (t3 - 2 * t2 + t) * h[s] * m[s] +
+          (3 * t2 - 2 * t3) * pts[s + 1].dy +
+          (t3 - t2) * h[s] * m[s + 1];
+      return y.clamp(0.0, 1.0);
+    };
+  }
+
+  /// Slope at an end from its two nearest segments, without overshoot.
+  static double _endSlope(double h0, double h1, double d0, double d1) {
+    final m = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+    if (m * d0 <= 0) return 0;
+    if (d0 * d1 <= 0 && m.abs() > 3 * d0.abs()) return 3 * d0;
+    return m;
+  }
+
+  List<int> buildLut() {
+    final y = evaluator();
+    return [for (var i = 0; i < 256; i++) (y(i / 255) * 255).round()];
   }
 }
 
@@ -98,13 +134,15 @@ class LevelsAdjustment {
 }
 
 /// Tone / white-balance block ("tone balance"): temperature & tint gains,
-/// exposure, brightness, contrast and saturation.
+/// exposure, brightness, contrast, highlights, shadows and saturation.
 class ToneAdjustment {
   double temperature = 0; // -1 (cool) .. 1 (warm)
   double tint = 0; // -1 (magenta) .. 1 (green)
   double exposure = 0; // stops, -2..2
   double brightness = 0; // -1..1
   double contrast = 0; // -1..1
+  double highlights = 0; // -1 (recover) .. 1 (brighter)
+  double shadows = 0; // -1 (deeper) .. 1 (open up)
   double saturation = 1; // 0..2
   double hue = 0; // degrees, -180..180
 
@@ -115,6 +153,8 @@ class ToneAdjustment {
     ..exposure = exposure
     ..brightness = brightness
     ..contrast = contrast
+    ..highlights = highlights
+    ..shadows = shadows
     ..saturation = saturation;
 
   bool get isIdentity =>
@@ -123,6 +163,8 @@ class ToneAdjustment {
       exposure == 0 &&
       brightness == 0 &&
       contrast == 0 &&
+      highlights == 0 &&
+      shadows == 0 &&
       saturation == 1 &&
       hue == 0;
 
@@ -145,6 +187,21 @@ class ToneAdjustment {
     r = ((r + br - 0.5) * cf) + 0.5;
     g = ((g + br - 0.5) * cf) + 0.5;
     b = ((b + br - 0.5) * cf) + 0.5;
+    // Highlights / shadows: bend one end of the luma scale; black, white
+    // and the other end stay.
+    if (highlights != 0 || shadows != 0) {
+      final l = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 1.0);
+      final u = 1 - l;
+      (r, g, b) = relight(
+        r,
+        g,
+        b,
+        l,
+        l +
+            shadows * (shadows > 0 ? 1.6 : 1) * l * u * u * u +
+            highlights * (highlights < 0 ? 1.6 : 1) * u * l * l * l,
+      );
+    }
     // Saturation via luma lerp.
     if (saturation != 1) {
       final l = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -178,24 +235,32 @@ class ToneAdjustment {
 }
 
 /// All colour corrections of one adjustment layer, applied in order
-/// tone → levels → curves. A fresh instance is the identity.
+/// tone → single colours → colour grading → levels → curves. A fresh instance is the identity.
 class AdjustmentSettings {
   AdjustmentSettings({
     ToneAdjustment? tone,
     LevelsAdjustment? levels,
     CurvesAdjustment? curves,
+    ColorMixer? colors,
+    ColorGrading? grading,
   }) : tone = tone ?? ToneAdjustment(),
        levels = levels ?? LevelsAdjustment(),
-       curves = curves ?? CurvesAdjustment();
+       curves = curves ?? CurvesAdjustment(),
+       colors = colors ?? ColorMixer(),
+       grading = grading ?? ColorGrading();
 
   ToneAdjustment tone;
   LevelsAdjustment levels;
   CurvesAdjustment curves;
+  ColorMixer colors;
+  ColorGrading grading;
 
   AdjustmentSettings clone() => AdjustmentSettings(
     tone: tone.clone(),
     levels: levels.clone(),
     curves: curves.clone(),
+    colors: colors.clone(),
+    grading: grading.clone(),
   );
 
   bool get levelsIdentity =>
@@ -209,7 +274,20 @@ class AdjustmentSettings {
     return true;
   }
 
-  bool get isIdentity => tone.isIdentity && levelsIdentity && curvesIdentity;
+  bool get isIdentity =>
+      tone.isIdentity &&
+      colors.isIdentity &&
+      grading.isIdentity &&
+      levelsIdentity &&
+      curvesIdentity;
+
+  /// The steps before the channel curves, in order; those that change
+  /// nothing are left out. Valid until a setting changes.
+  List<Rgba Function(Rgba)> buildColorSteps() => [
+    if (!tone.isIdentity) tone.apply,
+    if (!colors.isIdentity) colors.compile(),
+    if (!grading.isIdentity) grading.compile(),
+  ];
 
   /// Levels followed by curves as one per-channel LUT; null = identity.
   List<int>? buildChannelLut() {

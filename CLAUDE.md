@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 244 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 265 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -87,8 +87,13 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             (pure-Dart region-growing fallback)
     adjustments.dart        CurvesAdjustment (LUT), LevelsAdjustment,
                             ToneAdjustment (temperature/tint/exposure/hue/…),
-                            AdjustmentSettings (tone+levels+curves of one
-                            adjustment layer), histogram
+                            AdjustmentSettings (tone, single colours, grading,
+                            levels, curves of one adjustment layer, applied in
+                            this order), histogram
+    color_grade.dart        ColorMixer (hue/saturation/brightness/contrast of 8
+                            colour bands, greys untouched), ColorGrading (tint +
+                            brightness of shadows/midtones/highlights); both
+                            compile() tables once per picture, relight()
     compositor.dart         Photoshop-style compositing on raw RGBA bytes:
                             adjustment layers recolour everything below,
                             pass-through vs isolated groups, clipping masks
@@ -144,11 +149,14 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             select all/invert + red Deselect; toolIcon().
     layer_dock.dart         Layers as a right-edge StretchDock: rounded thumbs
                             with the doc aspect ratio, stretch toward pointer
-                            (name + mask shown); tap = activate + open → the
-                            controls (opacity, blend, clip, duplicate, delete,
-                            lock, move, merge, mask, group/text/adjustment ops,
-                            Layer style button) slide out below the open layer
-                            beside the thumb column (StretchDock.overhang).
+                            (name + mask shown); tap = activate + open: its
+                            commands (_actions, most used first) appear in the
+                            row, as many as fit (_rowRoom), the rest under the
+                            opacity and blend controls that slide out below
+                            (StretchDock.overhang). Double tap on the name =
+                            edit in place; hold + move (mouse: move) = drag in
+                            the stack (EditorController.moveLayers); hold =
+                            select, longer hold = menu, both on release.
                             One "+" button on top: layer / group / adjustment /
                             more slide out to its left on hover, tap pins them.
     layer_style_dialog.dart Layer style over the UI: one tab per style (stroke,
@@ -156,13 +164,18 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             overlay); enabled tabs highlighted; one undo step.
     solo.dart               SoloHost / Solo: while a slider or curve is dragged
                             its menu turns invisible and only that control
-                            stays; showLiveSettingsDialog = clear glass, no
+                            stays, with no panel behind it: SoloShade (dark
+                            edge, readable on light pictures) + SoloValue (the
+                            value on small glass); showLiveSettingsDialog = clear glass, no
                             dimming (adjustment, layer style)
     composite_feed.dart     Canvas picture: one at a time, every finished one
                             is shown; smaller while EditorController.liveEdit
                             (engine/preview.dart), full size on release
-    adjustment_panel.dart   Adjustment-layer properties (Tone/Levels/Curves),
-                            opened from the layer controls ("Adjustment…")
+    adjustment_panel.dart   Adjustment-layer properties (Tone/Colors/Grading/
+                            Levels/Curves), opened from the layer controls ("Adjustment…").
+                            Colors edits whole groups of similar colours; the
+                            eyedropper (color_band_picker.dart) finds the group
+                            of a point in the picture
     color_swatches.dart     Primary/secondary swatch: tap = picker, double tap
                             = swap, hold = showDualColorPicker (2 tabs); X / D
     tool_options.dart       Per-tool options: lasso variants + magnetic
@@ -173,7 +186,9 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             of Icons; a new icon is drawn in tool/icons/icons.py
                             and built with tool/icons/build.py (the file says how)
     color_picker.dart       HSV picker panel; controls.dart (sliders/dropdowns)
-    curves_editor.dart      Interactive curve editor widget
+    curves_editor.dart      Interactive curve editor; GlassCurve draws the line as
+                            a thin glowing line with glass drops, from the same smooth
+                            CurvesAdjustment.evaluator() that the LUT uses
 ```
 
 Key invariants:

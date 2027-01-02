@@ -21,6 +21,7 @@ class LabeledSlider extends StatefulWidget {
     this.divisions,
     this.stacked = false,
     this.editable = false,
+    this.activeColor,
   });
 
   final String label;
@@ -37,6 +38,9 @@ class LabeledSlider extends StatefulWidget {
   /// The value can be typed in (tap it).
   final bool editable;
 
+  /// Colour of the filled part of the track.
+  final Color? activeColor;
+
   @override
   State<LabeledSlider> createState() => _LabeledSliderState();
 }
@@ -49,12 +53,17 @@ class _LabeledSliderState extends State<LabeledSlider> {
     final p = GlassScope.paletteOf(context);
     final w = widget;
     final text = w.format?.call(w.value) ?? w.value.toStringAsFixed(0);
-    final label = Text(
-      w.label,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: p.textMuted,
+    final label = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        w.label,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: p.textMuted,
+        ),
       ),
     );
     final slider = GlassSlider(
@@ -62,11 +71,13 @@ class _LabeledSliderState extends State<LabeledSlider> {
       min: w.min,
       max: w.max,
       divisions: w.divisions,
+      activeColor: w.activeColor,
       onChanged: w.onChanged,
       onChangeStart: () => _solo.currentState?.begin(),
       onChangeEnd: () => _solo.currentState?.end(),
       magnetic: false,
     );
+    final valueWidth = w.editable ? 60.0 : 52.0;
     final value = w.editable
         ? ValueField(
             label: w.label,
@@ -74,37 +85,45 @@ class _LabeledSliderState extends State<LabeledSlider> {
             onSubmitted: (v) => w.onChanged(v.clamp(w.min, w.max)),
           )
         : SizedBox(
-            width: 52,
+            width: valueWidth,
             child: Text(text, textAlign: TextAlign.right, style: _valueStyle),
           );
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Solo(
         key: _solo,
-        child: w.stacked
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: label),
-                      value,
-                    ],
-                  ),
-                  slider,
-                ],
-              )
-            : Row(
-                children: [
-                  SizedBox(width: 92, child: label),
-                  Expanded(child: slider),
-                  value,
-                ],
-              ),
+        // alone over the picture: the slider and its value, no label
+        copy: _layout(
+          const SizedBox.shrink(),
+          SoloShade(child: slider),
+          SoloValue(text, width: valueWidth),
+        ),
+        child: _layout(label, slider, value),
       ),
     );
   }
+
+  Widget _layout(Widget label, Widget slider, Widget value) => widget.stacked
+      ? Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: label),
+                value,
+              ],
+            ),
+            slider,
+          ],
+        )
+      : Row(
+          children: [
+            SizedBox(width: 92, child: label),
+            Expanded(child: slider),
+            value,
+          ],
+        );
 }
 
 const _valueStyle = TextStyle(

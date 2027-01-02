@@ -180,7 +180,7 @@ void applyAdjustmentLayer(
   if (opacity <= 0) return;
   final mask = maskFactors(layer, width, height);
   final lut = s.buildChannelLut();
-  final tone = s.tone.isIdentity ? null : s.tone;
+  final steps = s.buildColorSteps();
   final mode = layer.blend;
   final n = buf.length;
   for (var i = 0, p = 0; i < n; i += 4, p++) {
@@ -190,8 +190,11 @@ void applyAdjustmentLayer(
     if (m <= 0) continue;
     var r = buf[i], g = buf[i + 1], b = buf[i + 2];
     final or = r, og = g, ob = b;
-    if (tone != null) {
-      final t = tone.apply((r: r, g: g, b: b, a: 255));
+    if (steps.isNotEmpty) {
+      var t = (r: r, g: g, b: b, a: 255);
+      for (final step in steps) {
+        t = step(t);
+      }
       r = t.r;
       g = t.g;
       b = t.b;
