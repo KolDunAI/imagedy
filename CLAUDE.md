@@ -137,11 +137,14 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             select all/invert + red Deselect; toolIcon().
     layer_dock.dart         Layers as a right-edge StretchDock: rounded thumbs
                             with the doc aspect ratio, stretch toward pointer
-                            (name + mask shown); tap = activate + open → the
-                            controls (opacity, blend, clip, duplicate, delete,
-                            lock, move, merge, mask, group/text/adjustment ops,
-                            Layer style button) slide out below the open layer
-                            beside the thumb column (StretchDock.overhang).
+                            (name + mask shown); tap = activate + open: its
+                            commands (_actions, most used first) appear in the
+                            row, as many as fit (_rowRoom), the rest under the
+                            opacity and blend controls that slide out below
+                            (StretchDock.overhang). Double tap on the name =
+                            edit in place; hold + move (mouse: move) = drag in
+                            the stack (EditorController.moveLayers); hold =
+                            select, longer hold = menu, both on release.
                             One "+" button on top: layer / group / adjustment /
                             more slide out to its left on hover, tap pins them.
     layer_style_dialog.dart Layer style over the UI: one tab per style (stroke,
