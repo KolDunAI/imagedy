@@ -4,16 +4,9 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glass_ui/glass_ui.dart' show GlassButton;
+import 'package:glass_ui/glass_ui.dart' show GlassButton, GlassSwitch;
 import 'package:material_ui/material_ui.dart'
-    show
-        Element,
-        IconData,
-        Scrollable,
-        ScrollableState,
-        Switch,
-        Tooltip,
-        ValueKey;
+    show Element, IconData, Scrollable, ScrollableState, Tooltip, ValueKey;
 import 'package:multiedy/main.dart';
 import 'package:multiedy/ui/adjustment_panel.dart';
 import 'package:multiedy/ui/color_swatches.dart';
@@ -200,7 +193,7 @@ void main() {
           matching: find.byType(GlassButton),
         );
         for (final b in tester.widgetList<GlassButton>(buttons)) {
-          icons[b.tooltip] = b.icon;
+          icons[b.tooltip] = b.icon!;
         }
         final before = position.pixels;
         await tester.sendEventToBinding(mouse.scroll(const Offset(0, 300)));
@@ -238,7 +231,7 @@ void main() {
       }
       await _tap(tester, find.byKey(const ValueKey('styleTab.bevel')));
       await _settle(tester);
-      await _tap(tester, find.byType(Switch).first);
+      await _tap(tester, find.byType(GlassSwitch).first);
       await _settle(tester);
       expect(_tip('Bevel & emboss (on)'), findsOneWidget);
       await _tap(tester, find.text('Done').last);

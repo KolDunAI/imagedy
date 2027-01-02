@@ -509,4 +509,7 @@ abstract final class AppIcons {
 
   /// On this device.
   static const onDevice = IconData(0xeba7, fontFamily: _font);
+
+  /// Glass settings.
+  static const glass = IconData(0xeba8, fontFamily: _font);
 }

@@ -156,7 +156,7 @@ class ToolOptionsPanel extends StatelessWidget {
       Expanded(
         child: Text(label, style: TextStyle(fontSize: 13, color: p.text)),
       ),
-      Switch(
+      GlassSwitch(
         key: key == null ? null : ValueKey(key),
         value: value,
         onChanged: onChanged,
@@ -509,7 +509,7 @@ class ToolOptionsPanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            if (c.aiBusy) const LinearProgressIndicator(),
+            if (c.aiBusy) const GlassProgress(),
             const SizedBox(height: 6),
             LabeledSlider(
               label: 'Smart tolerance',
@@ -627,7 +627,7 @@ class ToolOptionsPanel extends StatelessWidget {
             if (c.fillBusy)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: LinearProgressIndicator(value: c.fillProgress),
+                child: GlassProgress(value: c.fillProgress),
               ),
             const SizedBox(height: 8),
             _modelSelector(context),
@@ -635,7 +635,7 @@ class ToolOptionsPanel extends StatelessWidget {
             _edgeRefinementPanel(context),
             if (c.refineBusy) ...[
               const SizedBox(height: 8),
-              LinearProgressIndicator(value: c.refineProgress),
+              GlassProgress(value: c.refineProgress),
               const SizedBox(height: 4),
               Text(
                 c.refineStatus,
@@ -895,7 +895,7 @@ class ToolOptionsPanel extends StatelessWidget {
             builder: (_, v, _) => Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                LinearProgressIndicator(value: v > 0 ? v : null),
+                GlassProgress(value: v > 0 ? v : null),
                 const SizedBox(height: 8),
                 Text('${(v * 130).round()} / 130 МБ'),
               ],
@@ -965,7 +965,7 @@ class ToolOptionsPanel extends StatelessWidget {
         if (c.sam2Downloading)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: LinearProgressIndicator(),
+            child: GlassProgress(),
           ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -1027,7 +1027,7 @@ class ToolOptionsPanel extends StatelessWidget {
           ),
         if (c.refineBusy) ...[
           const SizedBox(height: 8),
-          LinearProgressIndicator(value: c.refineProgress),
+          GlassProgress(value: c.refineProgress),
           const SizedBox(height: 4),
           Text(
             c.refineStatus,
@@ -1048,7 +1048,6 @@ class GradientPresetGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassScope.paletteOf(context);
     final c = controller;
     return Wrap(
       spacing: 6,
@@ -1062,24 +1061,14 @@ class GradientPresetGrid extends StatelessWidget {
               final stops = c.stopsFor(preset, reversed: false);
               return Tooltip(
                 message: preset.name,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
+                child: GestureDetector(
                   onTap: () => c.setGradientPreset(i),
-                  child: Container(
+                  child: GlassSwatch(
                     width: 52,
                     height: 30,
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: selected ? p.accent : p.glassBorder,
-                        width: selected ? 2 : 1,
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(7),
-                      child: CustomPaint(painter: GradientSwatchPainter(stops)),
-                    ),
+                    radius: 10,
+                    selected: selected,
+                    child: CustomPaint(painter: GradientSwatchPainter(stops)),
                   ),
                 ),
               );

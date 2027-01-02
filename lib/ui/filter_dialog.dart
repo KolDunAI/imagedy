@@ -264,11 +264,12 @@ class _FilterDialogState extends State<_FilterDialog> {
         ],
       ),
       actions: [
-        TextButton(
+        GlassTextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        GlassTextButton(
+          primary: true,
           onPressed: () => Navigator.pop(context, _settings),
           child: const Text('Apply'),
         ),
@@ -332,11 +333,12 @@ Future<(SelectionChange, int)?> showSelectionEdgeDialog(BuildContext context) {
           ],
         ),
         actions: [
-          TextButton(
+          GlassTextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          GlassTextButton(
+            primary: true,
             onPressed: () => Navigator.pop(context, (change, amount.round())),
             child: const Text('Apply'),
           ),

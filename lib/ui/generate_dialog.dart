@@ -109,17 +109,14 @@ class _GenerateDialogState extends State<_GenerateDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
+          GlassTextField(
             key: const ValueKey('generate.prompt'),
             controller: _prompt,
             enabled: !_busy,
             minLines: 2,
             maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'What to show, in English',
-              hintText: 'a red fox in a snowy forest, photo',
-              border: OutlineInputBorder(),
-            ),
+            label: 'What to show, in English',
+            hint: 'a red fox in a snowy forest, photo',
           ),
           if (_models.length > 1) ...[
             const SizedBox(height: 10),
@@ -186,7 +183,7 @@ class _GenerateDialogState extends State<_GenerateDialog> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    LinearProgressIndicator(value: v == 0 ? null : v),
+                    GlassProgress(value: v == 0 ? null : v),
                     const SizedBox(height: 6),
                     Text(
                       _downloading
@@ -209,7 +206,7 @@ class _GenerateDialogState extends State<_GenerateDialog> {
         ],
       ),
       actions: [
-        TextButton(
+        GlassTextButton(
           onPressed: _busy && !_downloading
               ? null
               : () => Navigator.pop(context),
@@ -217,7 +214,8 @@ class _GenerateDialogState extends State<_GenerateDialog> {
         ),
         ListenableBuilder(
           listenable: _prompt,
-          builder: (_, _) => FilledButton(
+          builder: (_, _) => GlassTextButton(
+            primary: true,
             onPressed: _busy || _prompt.text.trim().isEmpty ? null : _run,
             child: Text(_ready ? 'Generate' : 'Download and generate'),
           ),

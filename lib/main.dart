@@ -17,6 +17,7 @@ import 'projects/project_library.dart';
 import 'projects/projects_screen.dart';
 import 'state/brush_prefs.dart';
 import 'ui/editor_screen.dart';
+import 'ui/glass_settings.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +27,7 @@ Future<void> main(List<String> args) async {
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   await MultiedySettings.load();
   await BrushPrefs.instance.load();
+  await restoreGlassSettings();
   // --control: let an agent in for this run without changing the setting.
   await AppControl.instance.restore(force: args.contains('--control'));
   AppControl.instance.restoreAgent().ignore();
@@ -117,7 +119,9 @@ class _MultiedyAppState extends State<MultiedyApp> {
         return GlassScope(
           palette: palette,
           // above the navigator, so dialogs and menus follow the pointer too
-          child: MagneticPointerHost(child: child ?? const SizedBox.shrink()),
+          child: MagneticPointerHost(
+            child: GlassTuningHost(child: child ?? const SizedBox.shrink()),
+          ),
         );
       },
       home: widget.editorOnly
@@ -188,7 +192,7 @@ class _HomeState extends State<_Home> {
 
   void _snack(String m) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    ScaffoldMessenger.of(context).showSnackBar(glassSnackBar(m));
   }
 
   Future<void> _edit(String dir, PhotoDocument doc) async {

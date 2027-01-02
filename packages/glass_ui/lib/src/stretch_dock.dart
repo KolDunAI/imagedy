@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, mapEquals;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'liquid_surface.dart' show LensGroup;
 import 'magnetic_dock.dart' show HitOnly;
 
 /// Which screen edge a [StretchDock] hugs. Items stretch away from it.
@@ -225,6 +226,10 @@ class _StretchDockState extends State<StretchDock> {
     return false;
   }
 
+  // у каждой части свой снимок фона: панель (overhang) — последняя в средней
+  Widget _group(List<StretchDockItem> items, List<double> gaps) =>
+      LensGroup(child: _flow(items, gaps));
+
   Widget _flow(List<StretchDockItem> items, List<double> gaps) {
     final overIdx = widget.overhang == null
         ? -1
@@ -286,7 +291,7 @@ class _StretchDockState extends State<StretchDock> {
             if (widget.header.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: pad),
-                child: _flow(widget.header, plainGaps(widget.header.length)),
+                child: _group(widget.header, plainGaps(widget.header.length)),
               ),
             ],
             if (body.isNotEmpty)
@@ -300,13 +305,13 @@ class _StretchDockState extends State<StretchDock> {
                     pad,
                     widget.endPadding,
                   ),
-                  child: _flow(body, gaps),
+                  child: _group(body, gaps),
                 ),
               ),
             if (widget.footer.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: pad),
-                child: _flow(widget.footer, plainGaps(widget.footer.length)),
+                child: _group(widget.footer, plainGaps(widget.footer.length)),
               ),
             ],
           ],

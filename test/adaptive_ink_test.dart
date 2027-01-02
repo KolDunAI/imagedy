@@ -72,25 +72,25 @@ void main() {
   });
 
   testWidgets('the glass of the button switches with its text', (t) async {
-    Color fill(String label) {
-      final boxes = t.widgetList<AnimatedContainer>(
-        find.ancestor(
-          of: find.text(label),
-          matching: find.byType(AnimatedContainer),
-        ),
-      );
-      return boxes
-          .map((b) => b.decoration)
-          .whereType<BoxDecoration>()
-          .firstWhere((d) => d.border != null && d.color != null)
-          .color!;
-    }
+    Color fill(String label) => t
+        .renderObject<RenderLiquidSurface>(
+          find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byElementPredicate(
+                  (e) => e.renderObject is RenderLiquidSurface,
+                ),
+              )
+              .first,
+        )
+        .debugFill;
 
     await t.pumpWidget(_app(GlassPalette.dark));
     _backdrop(255, 0);
     await t.pumpAndSettle();
-    expect(fill('A').a, greaterThan(0.4));
-    expect(fill('B'), GlassPalette.dark.glassFill);
+    // light glass under dark text, dark glass under light text
+    expect(fill('A').computeLuminance(), greaterThan(0.7));
+    expect(fill('A').a, inExclusiveRange(fill('B').a, 0.8));
   });
 
   testWidgets('opaque glass keeps the colour of the theme', (t) async {

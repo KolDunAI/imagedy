@@ -41,14 +41,16 @@ void main() {
       ),
     );
     await tester.pump();
-    final containers = tester
-        .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
-        .toList();
-    final selectedDeco = containers
-        .map((c) => c.decoration as BoxDecoration?)
-        .firstWhere((d) => d?.color == pink, orElse: () => null);
-    expect(selectedDeco, isNotNull);
-    expect(selectedDeco!.boxShadow, isNotNull);
+    final selected = tester
+        .renderObjectList<RenderLiquidSurface>(
+          find.byElementPredicate((e) => e.renderObject is RenderLiquidSurface),
+        )
+        .where((s) => s.debugHalo > 0)
+        .toSet()
+        .single;
+    // pink, but see-through
+    expect(selected.debugFill.withValues(alpha: 1), pink);
+    expect(selected.debugFill.a, lessThan(0.8));
     expect(tester.takeException(), isNull);
   });
 }

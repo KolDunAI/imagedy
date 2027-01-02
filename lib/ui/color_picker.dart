@@ -136,18 +136,15 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
         const SizedBox(height: 10),
         Row(
           children: [
-            Container(
+            GlassSwatch.color(
+              HSVColor.fromAHSV(_a, _h, _s, _v).toColor(),
               width: 40,
               height: 40,
-              decoration: BoxDecoration(
-                color: HSVColor.fromAHSV(_a, _h, _s, _v).toColor(),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: p.glassBorder),
-              ),
+              radius: 12,
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: TextField(
+              child: GlassTextField(
                 controller: _hex,
                 onSubmitted: _applyHex,
                 style: const TextStyle(
@@ -155,10 +152,13 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
                   fontFamilyFallback: kMonoFallback,
                   fontSize: 13,
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'HEX',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                prefix: Text(
+                  'HEX',
+                  style: TextStyle(fontSize: 11, color: p.textMuted),
                 ),
               ),
             ),
@@ -193,8 +193,7 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
           runSpacing: 6,
           children: [
             for (final s in _swatches)
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
+              GestureDetector(
                 onTap: () {
                   final c = HSVColor.fromColor(Color(s));
                   setState(() {
@@ -205,15 +204,7 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
                   });
                   _emit();
                 },
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: Color(s),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: p.glassBorder),
-                  ),
-                ),
+                child: GlassSwatch.color(Color(s), width: 30, height: 30),
               ),
           ],
         ),

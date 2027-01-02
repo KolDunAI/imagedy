@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 220 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 241 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -62,11 +62,17 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             MagneticPointerHost + MagneticMorph (global spring
                             ticker, buttons attract to pointer by shift+scale;
                             no contour deformation — clips broke hit-testing),
-                            GlassRim: button and GlassCard (panel: true)
-                            rims with a moving glint
-                            (shaders/glass_rim.frag, all renderers), light from
-                            GlassLight = pointer + phone tilt (sensors_plus,
-                            enableTilt() in main),
+                            LiquidSurface: the one glass everything is made of
+                            (lens shaders/liquid_glass.frag + material
+                            shaders/glass_material.frag: fill, two glints,
+                            touch glow, shadow); glints turn only with phone
+                            tilt (GlassLight, enableTilt() in main), never with
+                            the finger; glass_controls.dart (GlassTile,
+                            GlassTextButton, GlassSwitch, GlassTextField,
+                            GlassDropdown…): use these, not Material controls
+                            or BoxDecoration. GlassParam = every number of the
+                            look, edited live in GlassTuningPanel
+                            (lib/ui/glass_settings.dart opens and saves it),
                             GlassSlider (thumb sticks to
                             pointer). See its README + example/;
                             подключение в другие приложения, доступ для агентов
@@ -162,6 +168,7 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
     tool_options.dart       Per-tool options: lasso variants + magnetic
                             width/frequency, gradient preset grid, selection
                             actions
+    glass_settings.dart     Glass settings: button, saved values
     app_icons.dart          AppIcons: our own icon font, generated. Use it instead
                             of Icons; a new icon is drawn in tool/icons/icons.py
                             and built with tool/icons/build.py (the file says how)

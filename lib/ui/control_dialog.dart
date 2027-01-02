@@ -52,8 +52,7 @@ class ControlDialog extends StatelessWidget {
   Future<void> _copy(BuildContext context, String text) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(const SnackBar(content: Text('Copied')));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(glassSnackBar('Copied'));
   }
 
   @override
@@ -73,12 +72,20 @@ class ControlDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SwitchListTile(
-              key: const ValueKey('agentControlSwitch'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Let Claude control Multiedy'),
-              value: control.running,
-              onChanged: control.setEnabled,
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Let Claude control Multiedy',
+                    style: TextStyle(fontSize: 15),
+                  ),
+                ),
+                GlassSwitch(
+                  key: const ValueKey('agentControlSwitch'),
+                  value: control.running,
+                  onChanged: control.setEnabled,
+                ),
+              ],
             ),
             Text(
               'Claude can then open and edit pictures here with the same '
@@ -130,7 +137,8 @@ class ControlDialog extends StatelessWidget {
           ],
         ),
         actions: [
-          FilledButton(
+          GlassTextButton(
+            primary: true,
             onPressed: () => Navigator.pop(context),
             child: const Text('Done'),
           ),

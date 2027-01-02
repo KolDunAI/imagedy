@@ -349,7 +349,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      glassSnackBar(message, duration: const Duration(seconds: 2)),
     );
   }
 
@@ -1306,15 +1306,16 @@ class _EditorScreenState extends State<EditorScreen> {
           'built-in method is used.',
         ),
         actions: [
-          TextButton(
+          GlassTextButton(
             onPressed: () => Navigator.pop(ctx, 'cancel'),
             child: const Text('Cancel'),
           ),
-          TextButton(
+          GlassTextButton(
             onPressed: () => Navigator.pop(ctx, 'quick'),
             child: const Text('Quick'),
           ),
-          FilledButton(
+          GlassTextButton(
+            primary: true,
             onPressed: () => Navigator.pop(ctx, 'download'),
             child: const Text('Download'),
           ),
@@ -1339,7 +1340,7 @@ class _EditorScreenState extends State<EditorScreen> {
           builder: (_, v, _) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              LinearProgressIndicator(value: v > 0 ? v : null),
+              GlassProgress(value: v > 0 ? v : null),
               const SizedBox(height: 8),
               Text('${(v * mb).round()} / $mb MB'),
             ],
@@ -1595,30 +1596,24 @@ class _EditorScreenState extends State<EditorScreen> {
       key: const ValueKey('contextBar'),
       radius: 18,
       padding: EdgeInsets.zero,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.hardEdge,
-        physics: const ClampingScrollPhysics(),
+      child: GlassScrollRow(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (i, g) in groups.indexed) ...[
-              if (i > 0)
-                Container(
-                  width: 1,
-                  height: 24,
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  color: p.text.withValues(alpha: 0.15),
-                ),
-              for (final it in g)
-                KeyedSubtree(
-                  key: ValueKey('bar.${it.id}'),
-                  child: it.builder(context, 0),
-                ),
-            ],
+        children: [
+          for (final (i, g) in groups.indexed) ...[
+            if (i > 0)
+              Container(
+                width: 1,
+                height: 24,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                color: p.text.withValues(alpha: 0.15),
+              ),
+            for (final it in g)
+              KeyedSubtree(
+                key: ValueKey('bar.${it.id}'),
+                child: it.builder(context, 0),
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -1645,20 +1640,15 @@ class _EditorScreenState extends State<EditorScreen> {
         children: [
           for (final it in _dockHeader) button(it),
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.hardEdge,
-              physics: const ClampingScrollPhysics(),
+            child: GlassScrollRow(
               // room for the glow of the active tool
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  for (final (i, g) in groups.indexed) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    for (final it in g) button(it),
-                  ],
+              children: [
+                for (final (i, g) in groups.indexed) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  for (final it in g) button(it),
                 ],
-              ),
+              ],
             ),
           ),
           const SizedBox(width: 4),
@@ -1911,15 +1901,13 @@ class _EditorScreenState extends State<EditorScreen> {
                   top: topInset + (c.aiBusy ? 100 : 56),
                   right: rightInset,
                   child: IgnorePointer(
-                    child: Container(
+                    child: GlassCard(
                       key: const ValueKey('aiFillPill'),
+                      clear: true,
+                      radius: 16,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.tooltipFill,
-                        borderRadius: BorderRadius.circular(Dims.tooltipRadius),
                       ),
                       child: Text(
                         c.fillLoading
@@ -1927,10 +1915,7 @@ class _EditorScreenState extends State<EditorScreen> {
                             : c.fillProgress > 0
                             ? 'AI fill ${(c.fillProgress * 100).round()}%'
                             : 'AI fill…',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: p.text, fontSize: 12),
                       ),
                     ),
                   ),
@@ -1971,16 +1956,14 @@ class _EditorScreenState extends State<EditorScreen> {
                 Positioned(
                   top: topInset + 56,
                   right: rightInset,
-                  child: Container(
+                  child: GlassCard(
+                    clear: true,
+                    radius: 16,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 8,
                     ),
-                    decoration: BoxDecoration(
-                      color: p.tooltipFill,
-                      borderRadius: BorderRadius.circular(Dims.tooltipRadius),
-                    ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox(
@@ -1988,13 +1971,13 @@ class _EditorScreenState extends State<EditorScreen> {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: p.text,
                           ),
                         ),
                         SizedBox(width: 8),
                         Text(
                           'AI selecting…',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
+                          style: TextStyle(color: p.text, fontSize: 12),
                         ),
                       ],
                     ),
@@ -3092,7 +3075,9 @@ class _EditorScreenState extends State<EditorScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
                   for (final preset in const [
                     (1024, 1024),
@@ -3100,18 +3085,15 @@ class _EditorScreenState extends State<EditorScreen> {
                     (1080, 1920),
                     (800, 600),
                   ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ActionChip(
-                        label: Text(
-                          '${preset.$1}×${preset.$2}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        onPressed: () => setLocal(() {
-                          wText.text = '${preset.$1}';
-                          hText.text = '${preset.$2}';
-                        }),
-                      ),
+                    GlassChip(
+                      label: Text('${preset.$1}×${preset.$2}'),
+                      selected:
+                          wText.text == '${preset.$1}' &&
+                          hText.text == '${preset.$2}',
+                      onSelected: (_) => setLocal(() {
+                        wText.text = '${preset.$1}';
+                        hText.text = '${preset.$2}';
+                      }),
                     ),
                 ],
               ),
@@ -3119,24 +3101,18 @@ class _EditorScreenState extends State<EditorScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: GlassTextField(
                       controller: wText,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Width',
-                        border: OutlineInputBorder(),
-                      ),
+                      label: 'Width',
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: TextField(
+                    child: GlassTextField(
                       controller: hText,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Height',
-                        border: OutlineInputBorder(),
-                      ),
+                      label: 'Height',
                     ),
                   ),
                 ],
@@ -3145,11 +3121,12 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ),
         actions: [
-          TextButton(
+          GlassTextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          GlassTextButton(
+            primary: true,
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Create'),
           ),
@@ -3200,24 +3177,18 @@ class _EditorScreenState extends State<EditorScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: GlassTextField(
                       controller: wCtrl,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Width',
-                        border: OutlineInputBorder(),
-                      ),
+                      label: 'Width',
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: TextField(
+                    child: GlassTextField(
                       controller: hCtrl,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Height',
-                        border: OutlineInputBorder(),
-                      ),
+                      label: 'Height',
                     ),
                   ),
                 ],
@@ -3233,7 +3204,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 runSpacing: 6,
                 children: [
                   for (final a in _canvasAnchors)
-                    ChoiceChip(
+                    GlassChip(
                       label: Text(a.label),
                       selected: _anchor == a,
                       onSelected: (_) => setLocal(() => _anchor = a),
@@ -3243,9 +3214,9 @@ class _EditorScreenState extends State<EditorScreen> {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Checkbox(
+                  GlassCheckbox(
                     value: _deletePixels,
-                    onChanged: (v) => setLocal(() => _deletePixels = v ?? true),
+                    onChanged: (v) => setLocal(() => _deletePixels = v),
                   ),
                   const Expanded(
                     child: Text(
@@ -3258,11 +3229,12 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
           actions: [
-            TextButton(
+            GlassTextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
               child: const Text('Отмена'),
             ),
-            FilledButton(
+            GlassTextButton(
+              primary: true,
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Применить'),
             ),
@@ -3366,16 +3338,12 @@ class _EditorScreenState extends State<EditorScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
+              GlassTextField(
                 controller: textCtrl,
                 autofocus: true,
                 minLines: 1,
                 maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'Text',
-                  hintText: 'Type something…',
-                  border: OutlineInputBorder(),
-                ),
+                hint: 'Type something…',
               ),
               const SizedBox(height: 10),
               Text(
@@ -3391,15 +3359,15 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               Row(
                 children: [
-                  Checkbox(
+                  GlassCheckbox(
                     value: bold,
-                    onChanged: (v) => setLocal(() => bold = v ?? false),
+                    onChanged: (v) => setLocal(() => bold = v),
                   ),
                   const Text('Bold'),
                   const SizedBox(width: 16),
-                  Checkbox(
+                  GlassCheckbox(
                     value: italic,
-                    onChanged: (v) => setLocal(() => italic = v ?? false),
+                    onChanged: (v) => setLocal(() => italic = v),
                   ),
                   const Text('Italic'),
                 ],
@@ -3413,11 +3381,12 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ),
         actions: [
-          TextButton(
+          GlassTextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          GlassTextButton(
+            primary: true,
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(isEditing ? 'Update' : 'Add text'),
           ),

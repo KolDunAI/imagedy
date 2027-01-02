@@ -16,6 +16,7 @@ class GlassDialog extends StatelessWidget {
     this.insetPadding,
     this.maxWidth = 460,
     this.scrollable = true,
+    this.rim = false,
     this.clear = false,
     // совместимость с AlertDialog: игнорируются
     this.backgroundColor,
@@ -31,6 +32,9 @@ class GlassDialog extends StatelessWidget {
   final EdgeInsets? insetPadding;
   final double maxWidth;
   final bool scrollable;
+
+  /// Кромка с бликом, см. [GlassCard.rim].
+  final bool rim;
 
   /// Прозрачное стекло: сквозь диалог видно то, что он меняет.
   final bool clear;
@@ -129,14 +133,17 @@ class GlassMenuItem<T> {
     required this.value,
     required this.label,
     this.icon,
+    this.iconBuilder,
+    this.checkIcon,
     this.danger = false,
     this.enabled = true,
     this.checked = false,
   });
 
   /// Заголовок (не нажимается).
-  const GlassMenuItem.header(this.label, {this.icon})
+  const GlassMenuItem.header(this.label, {this.icon, this.iconBuilder})
     : value = null,
+      checkIcon = null,
       danger = false,
       enabled = false,
       checked = false;
@@ -144,6 +151,12 @@ class GlassMenuItem<T> {
   final T? value;
   final String label;
   final IconData? icon;
+
+  /// Свой рисунок значка вместо [icon].
+  final GlassIconBuilder? iconBuilder;
+
+  /// Своя галочка вместо стандартной.
+  final GlassIconBuilder? checkIcon;
 
   /// Красный пункт («Снять выделение», «Удалить»).
   final bool danger;
@@ -160,6 +173,7 @@ Future<T?> showGlassMenu<T>(
   Offset global,
   List<GlassMenuItem<T>> items, {
   double width = 248,
+  bool rim = false,
 }) {
   final palette = GlassScope.paletteOf(context);
   final light = GlassScope.lightOf(context);
@@ -250,8 +264,9 @@ class _GlassMenuRow<T> extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
           children: [
-            if (item.icon != null) ...[
-              Icon(item.icon, size: 18, color: color),
+            if (item.iconBuilder != null || item.icon != null) ...[
+              item.iconBuilder?.call(18, color) ??
+                  Icon(item.icon, size: 18, color: color),
               const SizedBox(width: 12),
             ],
             Expanded(
@@ -268,7 +283,9 @@ class _GlassMenuRow<T> extends StatelessWidget {
                 ),
               ),
             ),
-            if (item.checked) Icon(Icons.check, size: 18, color: p.accent),
+            if (item.checked)
+              item.checkIcon?.call(18, p.accent) ??
+                  Icon(Icons.check, size: 18, color: p.accent),
           ],
         ),
       ),

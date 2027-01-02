@@ -306,17 +306,12 @@ class _BackgroundDialogState extends State<_BackgroundDialog> {
                     child: GestureDetector(
                       key: ValueKey('background.${hexOf(argb)}'),
                       onTap: () => _set(s.copyWith(argb: argb)),
-                      child: Container(
+                      child: GlassSwatch.color(
+                        Color(argb),
                         width: 36,
                         height: 36,
-                        decoration: BoxDecoration(
-                          color: Color(argb),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: s.argb == argb ? p.accent : p.textMuted,
-                            width: s.argb == argb ? 3 : 1,
-                          ),
-                        ),
+                        radius: 18,
+                        selected: s.argb == argb,
                       ),
                     ),
                   ),
@@ -350,7 +345,7 @@ class _BackgroundDialogState extends State<_BackgroundDialog> {
                   style: TextStyle(fontSize: 13, color: p.text),
                 ),
               ),
-              Switch(
+              GlassSwitch(
                 key: const ValueKey('background.clean'),
                 value: s.cleanEdges,
                 onChanged: (v) => _set(s.copyWith(cleanEdges: v)),
@@ -360,11 +355,12 @@ class _BackgroundDialogState extends State<_BackgroundDialog> {
         ],
       ),
       actions: [
-        TextButton(
+        GlassTextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        GlassTextButton(
+          primary: true,
           onPressed: _loading
               ? null
               : () => Navigator.pop(context, (
