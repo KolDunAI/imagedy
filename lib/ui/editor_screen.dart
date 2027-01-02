@@ -441,101 +441,108 @@ class _EditorScreenState extends State<EditorScreen> {
     // плавающие карточки. Шапка, меню, доки и настройки — поверх в Stack
     // и получают свои касания; остальное (и пустое место доков) уходит
     // холсту.
-    return Stack(
-      children: [
-        Positioned.fill(child: _canvasArea(context, safe)),
-        Positioned(top: 0, left: 0, right: 0, child: _header(context)),
-        // все инструменты по категориям
-        Positioned(
-          top: _headerExtent,
-          left: 8,
-          right: 8,
-          child: ToolsMenuBar(
-            controller: c,
-            showLabels: full.width >= 700,
-            onLayerStyle: () {
-              final l = c.activeLayer;
-              if (l != null && l.hasPixels) {
-                showLayerStyleDialog(context, c, l);
-              }
-            },
-            onCanvasSize: _showCanvasSizeDialog,
-            onAiFill: _aiFill,
-            onFilter: _filter,
-            onSelectionEdge: _selectionEdge,
-            onSeparate: _separate,
-            onReplaceBackground: _replaceBackground,
-            onGenerate: _generate,
-          ),
-        ),
-        // options of the tool / selection: own bar under the menu
-        if (bar.isNotEmpty)
+    // One snapshot of the canvas serves all the glass (LensFloor takes it).
+    return LensGroup(
+      floor: true,
+      child: Stack(
+        children: [
+          Positioned.fill(child: _canvasArea(context, safe)),
+          Positioned(top: 0, left: 0, right: 0, child: _header(context)),
+          // все инструменты по категориям
           Positioned(
-            top: _headerExtent + _menuExtent,
+            top: _headerExtent,
             left: 8,
             right: 8,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: _contextBar(context, bar),
+            child: ToolsMenuBar(
+              controller: c,
+              showLabels: full.width >= 700,
+              onLayerStyle: () {
+                final l = c.activeLayer;
+                if (l != null && l.hasPixels) {
+                  showLayerStyleDialog(context, c, l);
+                }
+              },
+              onCanvasSize: _showCanvasSizeDialog,
+              onAiFill: _aiFill,
+              onFilter: _filter,
+              onSelectionEdge: _selectionEdge,
+              onSeparate: _separate,
+              onReplaceBackground: _replaceBackground,
+              onGenerate: _generate,
             ),
           ),
-        // быстрые инструменты: слева (узкое окно — полоса снизу)
-        if (narrow)
-          Positioned(left: 8, right: 8, bottom: 8, child: _toolStrip(context))
-        else
+          // options of the tool / selection: own bar under the menu
+          if (bar.isNotEmpty)
+            Positioned(
+              top: _headerExtent + _menuExtent,
+              left: 8,
+              right: 8,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: _contextBar(context, bar),
+              ),
+            ),
+          // быстрые инструменты: слева (узкое окно — полоса снизу)
+          if (narrow)
+            Positioned(left: 8, right: 8, bottom: 8, child: _toolStrip(context))
+          else
+            Positioned(
+              left: 0,
+              top: docksTop,
+              bottom: settingsBottom + 56,
+              child: _toolDock(context),
+            ),
+          // слои: док у правого края
           Positioned(
-            left: 0,
+            right: 0,
             top: docksTop,
-            bottom: settingsBottom + 56,
-            child: _toolDock(context),
-          ),
-        // слои: док у правого края
-        Positioned(
-          right: 0,
-          top: docksTop,
-          bottom: layerDockBottom,
-          child: LayerDock(
-            key: _layerDockKey,
-            controller: c,
-            pointer: _dockPointer,
-            grow: LayerDock.growFor(full.width),
-            showLabels: full.width >= 700,
-            // narrow: the end of the open controls can be scrolled out from
-            // under the settings button
-            endPadding: narrow && !_toolSettingsOpen ? 70 : 14,
-            onAddPinned: (v) => setState(() => _addPinned = v),
-            onEditTextLayer: (layer) => _textDialogAt(
-              Offset(layer.text?.x ?? 0, layer.text?.y ?? 0),
-              existing: layer,
+            bottom: layerDockBottom,
+            child: LayerDock(
+              key: _layerDockKey,
+              controller: c,
+              pointer: _dockPointer,
+              grow: LayerDock.growFor(full.width),
+              showLabels: full.width >= 700,
+              // narrow: the end of the open controls can be scrolled out from
+              // under the settings button
+              endPadding: narrow && !_toolSettingsOpen ? 70 : 14,
+              onAddPinned: (v) => setState(() => _addPinned = v),
+              onEditTextLayer: (layer) => _textDialogAt(
+                Offset(layer.text?.x ?? 0, layer.text?.y ?? 0),
+                existing: layer,
+              ),
             ),
           ),
-        ),
-        // настройки инструмента: снизу, по умолчанию свёрнуты в кнопку
-        Positioned(
-          left: narrow ? 8 : 80,
-          right: narrow ? 8 : LayerDock.base + 28,
-          bottom: settingsBottom,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: _toolSettings(context, height: settingsHeight),
-          ),
-        ),
-        // chat with an agent: the picture stays visible beside / above it
-        if (_agentOpen)
+          // настройки инструмента: снизу, по умолчанию свёрнуты в кнопку
           Positioned(
-            left: narrow ? 8 : null,
+            left: narrow ? 8 : 80,
             right: narrow ? 8 : LayerDock.base + 28,
-            top: narrow ? null : docksTop,
-            // above the on-screen keyboard
-            bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
-            width: narrow ? null : 380,
-            height: narrow ? full.height * 0.5 : null,
-            child: EditorAgentPanel(
-              chat: AppControl.instance.agent,
-              onClose: () => setState(() => _agentOpen = false),
+            bottom: settingsBottom,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: _toolSettings(context, height: settingsHeight),
             ),
           ),
-      ],
+          // chat with an agent: the picture stays visible beside / above it
+          if (_agentOpen)
+            Positioned(
+              left: narrow ? 8 : null,
+              right: narrow ? 8 : LayerDock.base + 28,
+              top: narrow ? null : docksTop,
+              // above the on-screen keyboard
+              bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
+              width: narrow ? null : 380,
+              height: narrow ? full.height * 0.5 : null,
+              // over the docks: sees them through its own glass
+              child: LensGroup(
+                child: EditorAgentPanel(
+                  chat: AppControl.instance.agent,
+                  onClose: () => setState(() => _agentOpen = false),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1785,6 +1792,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       const GlassBackground(),
                       ListenableBuilder(
                         listenable: Listenable.merge([
+                          c.view,
                           c,
                           _composite,
                           _previewRev,
@@ -1906,6 +1914,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     color: p.accent,
                   ),
                 ),
+              const Positioned(left: 0, top: 0, child: LensFloor()),
               if (c.fillBusy)
                 Positioned(
                   top: topInset + (c.aiBusy ? 100 : 56),
@@ -2327,7 +2336,7 @@ class _EditorScreenState extends State<EditorScreen> {
       return;
     }
     if (c.tool == ToolType.transform) {
-      if (!c.transformActive) c.pingView(); // frames the layer if it can
+      if (!c.transformActive) c.poke(); // frames the layer if it can
       final hit = _transformHit(doc);
       if (hit >= 0) {
         c.liftTransform();
