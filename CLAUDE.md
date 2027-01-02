@@ -80,8 +80,13 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             (pure-Dart region-growing fallback)
     adjustments.dart        CurvesAdjustment (LUT), LevelsAdjustment,
                             ToneAdjustment (temperature/tint/exposure/hue/…),
-                            AdjustmentSettings (tone+levels+curves of one
-                            adjustment layer), histogram
+                            AdjustmentSettings (tone, single colours, grading,
+                            levels, curves of one adjustment layer, applied in
+                            this order), histogram
+    color_grade.dart        ColorMixer (hue/saturation/brightness/contrast of 8
+                            colour bands, greys untouched), ColorGrading (tint +
+                            brightness of shadows/midtones/highlights); both
+                            compile() tables once per picture, relight()
     compositor.dart         Photoshop-style compositing on raw RGBA bytes:
                             adjustment layers recolour everything below,
                             pass-through vs isolated groups, clipping masks
@@ -154,8 +159,8 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
     composite_feed.dart     Canvas picture: one at a time, every finished one
                             is shown; smaller while EditorController.liveEdit
                             (engine/preview.dart), full size on release
-    adjustment_panel.dart   Adjustment-layer properties (Tone/Levels/Curves),
-                            opened from the layer controls ("Adjustment…")
+    adjustment_panel.dart   Adjustment-layer properties (Tone/Colors/Grading/
+                            Levels/Curves), opened from the layer controls ("Adjustment…")
     color_swatches.dart     Primary/secondary swatch: tap = picker, double tap
                             = swap, hold = showDualColorPicker (2 tabs); X / D
     tool_options.dart       Per-tool options: lasso variants + magnetic
