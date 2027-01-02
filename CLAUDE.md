@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 266 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 267 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -196,6 +196,7 @@ Key invariants:
 - **Pixels live in `package:image` `img.Image` RGBA buffers.** Every layer is a full-canvas buffer (no offsets) — selection/copy/cut math assumes same-size masks. Composite is recomputed from `EditorController.revision` and cached as a `dart:ui` image in `CompositeFeed`; during a brush stroke the canvas painter draws a preview overlay and the layer is only stamped on pointer-up (`commitBrushStroke`).
 - **History = deep-cloned document snapshots** taken *before* destructive ops (`pushHistory()`), capped at 15. Any new destructive op must push first.
 - **Canvas input** is a raw `Listener` (not gesture recognizers) supporting touch/mouse/stylus simultaneously: two pointers = pinch/pan (cancels stroke), stylus hover/down enables palm rejection for finger drawing (design §7), wheel = zoom, middle/right-drag = pan. Coordinates go through `viewScale`/`viewOffset` in the controller.
+- **Few draw calls on the canvas:** the whole painter is replayed by the graphics card on every frame, even when only the pointer moves. Never draw a grid or an outline with a call per cell or pixel (8000 rectangles of the checkerboard cost 65 ms a frame on Windows): `paintCheckerboard` (`lib/ui/checkerboard.dart`), `drawRawPoints`, one path. No timer may ask for frames when nothing on the screen changes.
 - **Glass UI** comes from the copied BlueSketchy widgets via the `material_ui` package (every UI file imports `package:material_ui/material_ui.dart`, not `material.dart`) — header/dock/panels are `GlassCard`/`GlassButton`/`GlassSegmented`, dialogs `GlassDialog`, menus `showGlassMenu`. Colors come from `GlassScope.paletteOf(context)` roles, never hard-coded in new widgets. The editor root needs a `Material` ancestor (InkWells in segmented/buttons).
 - **Text on glass:** `AdaptiveBackdrop` in `_canvasArea` samples the canvas and aurora (1/12 size, at most ~10 times a second); through `AdaptiveInk` a `GlassButton` switches as a whole, like small Liquid Glass elements in iOS: light glass with dark text over a light picture, dark glass with light text over a dark one (`GlassSegmented`: text only). Cards, menus and dialogs keep the theme. Wrap other text that sits on glass in `AdaptiveInk` too; nothing that uses it may be inside `AdaptiveBackdrop`.
 - **Layout:** canvas is the main content and fills the screen under floating UI; `WidthClass.of(constraints.maxWidth)` (<600 narrow: tools strip at the bottom; ≥600: tools dock on the left). Layers dock always on the right. Docks (`StretchDock` in glass_ui) pass touches on empty space to the canvas. All scroll containers clip (Clip.hardEdge). Narrow and wide layouts are regression-tested.
