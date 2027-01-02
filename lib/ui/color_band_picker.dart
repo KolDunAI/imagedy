@@ -113,7 +113,7 @@ class _ColorBandPickerState extends State<ColorBandPicker> {
               child: Center(
                 child: _Chip(
                   text: 'Tap a colour in the picture',
-                  action: FilledButton(
+                  action: GlassTextButton(
                     onPressed: () => widget.onDone(null),
                     child: const Text('Cancel'),
                   ),
@@ -147,14 +147,11 @@ class _Chip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (c != null) ...[
-              Container(
+              GlassSwatch.color(
+                Color.fromARGB(255, c.r, c.g, c.b),
                 width: 20,
                 height: 20,
-                decoration: BoxDecoration(
-                  color: Color.fromARGB(255, c.r, c.g, c.b),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: p.glassBorder),
-                ),
+                radius: 10,
               ),
               const SizedBox(width: 8),
             ],

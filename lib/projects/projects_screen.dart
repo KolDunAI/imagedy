@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../model/project_io.dart';
 import '../ui/control_dialog.dart';
+import '../ui/glass_settings.dart';
 import 'project_library.dart';
 import '../ui/app_icons.dart';
 
@@ -95,18 +96,25 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                         const SizedBox(width: 16),
                                       ],
                                       Expanded(
-                                        child: TextField(
+                                        child: GlassTextField(
                                           key: const ValueKey('projectSearch'),
-                                          decoration: const InputDecoration(
-                                            prefixIcon: Icon(AppIcons.search),
-                                            hintText: 'Search projects',
-                                            border: InputBorder.none,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 9,
                                           ),
+                                          prefix: Icon(
+                                            AppIcons.search,
+                                            size: 20,
+                                            color: p.textMuted,
+                                          ),
+                                          hint: wide ? 'Search projects' : 'Search',
                                           onChanged: (v) =>
                                               setState(() => _q = v),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       const ControlButton(),
+                                      const GlassTuningButton(),
                                       if (widget.onCycleTheme != null)
                                         GlassButton(
                                           icon: AppIcons.theme,
@@ -237,11 +245,12 @@ class _ProjectCard extends StatelessWidget {
             title: Text('Delete "${e.title}"?'),
             content: const Text('The project will be deleted for good.'),
             actions: [
-              TextButton(
+              GlassTextButton(
                 onPressed: () => Navigator.pop(context, false),
                 child: const Text('Cancel'),
               ),
-              FilledButton(
+              GlassTextButton(
+                primary: true,
                 onPressed: () => Navigator.pop(context, true),
                 child: const Text('Delete'),
               ),
@@ -255,17 +264,18 @@ class _ProjectCard extends StatelessWidget {
           context: context,
           builder: (context) => GlassDialog(
             title: const Text('Rename'),
-            content: TextField(
+            content: GlassTextField(
               controller: t,
               autofocus: true,
               onSubmitted: (v) => Navigator.pop(context, v),
             ),
             actions: [
-              TextButton(
+              GlassTextButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel'),
               ),
-              FilledButton(
+              GlassTextButton(
+                primary: true,
                 onPressed: () => Navigator.pop(context, t.text),
                 child: const Text('Done'),
               ),
@@ -300,8 +310,8 @@ class _ProjectCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
+                  child: GlassSwatch(
+                    radius: 14,
                     child: thumb.existsSync()
                         ? Image.memory(
                             thumb.readAsBytesSync(),

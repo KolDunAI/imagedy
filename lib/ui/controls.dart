@@ -53,12 +53,17 @@ class _LabeledSliderState extends State<LabeledSlider> {
     final p = GlassScope.paletteOf(context);
     final w = widget;
     final text = w.format?.call(w.value) ?? w.value.toStringAsFixed(0);
-    final label = Text(
-      w.label,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: p.textMuted,
+    final label = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        w.label,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: p.textMuted,
+        ),
       ),
     );
     final slider = GlassSlider(
@@ -187,38 +192,37 @@ class _ValueFieldState extends State<ValueField> {
   @override
   Widget build(BuildContext context) {
     final p = GlassScope.paletteOf(context);
-    final box = BoxDecoration(
-      color: p.glassFill,
-      borderRadius: BorderRadius.circular(9),
-      border: Border.all(color: _editing ? p.accent : p.glassBorder),
-    );
-    return Container(
+    return SizedBox(
       key: ValueKey('value.${widget.label}'),
       width: 60,
       height: 32,
-      alignment: Alignment.center,
-      decoration: box,
       child: _editing
-          ? TextField(
-              controller: _text,
-              focusNode: _focus,
-              textAlign: TextAlign.center,
-              style: _valueStyle.copyWith(color: p.text),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
+          ? GlassField(
+              focused: true,
+              radius: 10,
+              padding: EdgeInsets.zero,
+              child: Center(
+                child: TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  textAlign: TextAlign.center,
+                  style: _valueStyle.copyWith(color: p.text),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration.collapsed(hintText: ''),
+                  onSubmitted: (_) => _finish(),
+                  onTapOutside: (_) => _finish(),
+                ),
               ),
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration.collapsed(hintText: ''),
-              onSubmitted: (_) => _finish(),
-              onTapOutside: (_) => _finish(),
             )
           : Semantics(
               button: true,
               label: '${widget.label}: type a value',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(9),
-                canRequestFocus: false,
+              child: GlassTile(
+                radius: 10,
                 onTap: _start,
                 child: Center(child: Text(widget.text, style: _valueStyle)),
               ),
@@ -255,24 +259,11 @@ class BlendDropdown extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<BlendMode>(
-              value: value,
-              isExpanded: true,
-              borderRadius: BorderRadius.circular(Dims.fieldRadius),
-              dropdownColor: p.solidFill,
-              style: TextStyle(color: p.text, fontSize: 13),
-              items: [
-                for (final m in BlendMode.values)
-                  DropdownMenuItem(
-                    value: m,
-                    child: Text(m.label, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (m) {
-                if (m != null) onChanged(m);
-              },
-            ),
+          child: GlassDropdown<BlendMode>(
+            semanticsLabel: 'Blend',
+            value: value,
+            items: [for (final m in BlendMode.values) (m, m.label)],
+            onChanged: onChanged,
           ),
         ),
       ],
@@ -296,30 +287,16 @@ class ColorField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassScope.paletteOf(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(Dims.fieldRadius),
+    return GlassTile(
       onTap: () async {
         final picked = await showArgbPickerDialog(context, argb, title: label);
         if (picked != null) onChanged(picked);
       },
-      child: Container(
+      child: Padding(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: p.glassFill,
-          borderRadius: BorderRadius.circular(Dims.fieldRadius),
-          border: Border.all(color: p.glassBorder),
-        ),
         child: Row(
           children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: Color(argb),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: p.glassBorder),
-              ),
-            ),
+            GlassSwatch.color(Color(argb), width: 28, height: 28),
             const SizedBox(width: 10),
             Text(
               label,
@@ -363,11 +340,12 @@ Future<int?> showArgbPickerDialog(
         ),
       ),
       actions: [
-        TextButton(
+        GlassTextButton(
           onPressed: () => Navigator.of(ctx).pop(),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        GlassTextButton(
+          primary: true,
           onPressed: () => Navigator.of(ctx).pop(current),
           child: const Text('OK'),
         ),
@@ -408,26 +386,14 @@ class GroupBlendDropdown extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<BlendMode?>(
-              value: passThrough ? null : value,
-              isExpanded: true,
-              borderRadius: BorderRadius.circular(Dims.fieldRadius),
-              dropdownColor: p.solidFill,
-              style: TextStyle(color: p.text, fontSize: 13),
-              items: [
-                const DropdownMenuItem<BlendMode?>(
-                  value: null,
-                  child: Text('Pass through'),
-                ),
-                for (final m in BlendMode.values)
-                  DropdownMenuItem<BlendMode?>(
-                    value: m,
-                    child: Text(m.label, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (m) => onChanged(m == null, m ?? value),
-            ),
+          child: GlassDropdown<BlendMode?>(
+            semanticsLabel: 'Blend',
+            value: passThrough ? null : value,
+            items: [
+              (null, 'Pass through'),
+              for (final m in BlendMode.values) (m, m.label),
+            ],
+            onChanged: (m) => onChanged(m == null, m ?? value),
           ),
         ),
       ],

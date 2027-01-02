@@ -159,6 +159,7 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
         ),
         const SizedBox(height: 6),
         Row(
+          spacing: 4,
           children: [
             for (final t in _Section.values)
               Expanded(
@@ -501,7 +502,6 @@ class _SectionTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassScope.paletteOf(context);
-    final ink = selected ? Colors.white : p.text;
     return Semantics(
       button: true,
       selected: selected,
@@ -510,32 +510,25 @@ class _SectionTab extends StatelessWidget {
       onTap: onTap,
       child: Tooltip(
         message: section.tooltip,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+        child: GlassTile(
+          radius: 16,
+          selected: selected,
           onTap: onTap,
-          child: AnimatedContainer(
-            duration: Motion.quick,
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: SizedBox(
             height: 56,
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            decoration: BoxDecoration(
-              color: selected
-                  ? p.activeFill
-                  : p.activeFill.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(16),
-            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(section.icon, size: 20, color: ink),
+                Icon(section.icon, size: 20),
                 const SizedBox(height: 2),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     section.label,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: ink,
                     ),
                   ),
                 ),
@@ -601,23 +594,19 @@ class _ColorDot extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                AnimatedContainer(
-                  duration: Motion.quick,
-                  width: 30,
-                  height: 30,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: selected ? p.accent : Colors.transparent,
-                      width: 2.5,
-                    ),
-                  ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: p.glassBorder),
+                GlassRim(
+                  radius: 17,
+                  color: selected ? p.accent : Colors.transparent,
+                  width: 2.4,
+                  glint: selected ? 1 : 0,
+                  dark: p.isDark,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: GlassSwatch.color(
+                      color,
+                      width: 26,
+                      height: 26,
+                      radius: 13,
                     ),
                   ),
                 ),

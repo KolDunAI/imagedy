@@ -235,7 +235,8 @@ Future<void> showLiveSettingsDialog(
       maxWidth: maxWidth,
       content: content,
       actions: [
-        FilledButton(
+        GlassTextButton(
+          primary: true,
           onPressed: () => Navigator.of(ctx).pop(),
           child: const Text('Done'),
         ),

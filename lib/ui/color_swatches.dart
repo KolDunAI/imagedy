@@ -35,20 +35,11 @@ class ColorSwatches extends StatelessWidget {
             onTap: onTap,
             onDoubleTap: c.swapColors,
             onLongPress: () => _pickBoth(context, primary ? 0 : 1),
-            child: Container(
+            child: GlassSwatch.color(
+              Color(argb),
               width: 26,
               height: 26,
-              decoration: BoxDecoration(
-                color: Color(argb),
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(
-                  color: p.text.withValues(alpha: 0.55),
-                  width: 1.4,
-                ),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x33000000), blurRadius: 3),
-                ],
-              ),
+              radius: 8,
             ),
           ),
         );
@@ -207,16 +198,8 @@ Future<(int, int)?> showDualColorPicker(
       title: const Text('Colours'),
       content: StatefulBuilder(
         builder: (ctx, setLocal) {
-          final p = GlassScope.paletteOf(ctx);
-          Widget dot(int argb) => Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              color: Color(argb),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: p.text.withValues(alpha: 0.5)),
-            ),
-          );
+          Widget dot(int argb) =>
+              GlassSwatch.color(Color(argb), width: 16, height: 16, radius: 5);
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,11 +252,12 @@ Future<(int, int)?> showDualColorPicker(
         },
       ),
       actions: [
-        TextButton(
+        GlassTextButton(
           onPressed: () => Navigator.of(ctx).pop(),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        GlassTextButton(
+          primary: true,
           onPressed: () => Navigator.of(ctx).pop((colors[0], colors[1])),
           child: const Text('OK'),
         ),

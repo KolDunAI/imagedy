@@ -94,65 +94,32 @@ class _LayerStyleEditorState extends State<LayerStyleEditor> {
     final p = GlassScope.paletteOf(context);
     final selected = t == _tab;
     final on = t.enabledIn(fx);
-    // Enabled styles glow in the accent colour (with a dot), the selected
-    // tab is filled.
-    final fill = selected
-        ? p.activeFill
-        : on
-        ? p.accent.withValues(alpha: 0.18)
-        : p.glassFill;
-    final fg = selected ? Colors.white : (on ? p.accent : p.text);
-    return Tooltip(
-      message: on ? '${t.label} (on)' : t.label,
-      child: InkWell(
-        key: ValueKey('styleTab.${t.name}'),
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => setState(() => _tab = t),
-        child: AnimatedContainer(
-          duration: Motion.quick,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: on ? p.accent : p.glassBorder,
-              width: on ? 1.4 : 1,
+    // Enabled styles are tinted (with a check mark), the selected tab is filled.
+    return GlassTile(
+      key: ValueKey('styleTab.${t.name}'),
+      tooltip: on ? '${t.label} (on)' : t.label,
+      radius: 18,
+      selected: selected,
+      color: on && !selected ? p.accent.withValues(alpha: 0.35) : null,
+      onTap: () => setState(() => _tab = t),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(t.icon, size: 16),
+          const SizedBox(width: 6),
+          Text(
+            t.label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: on || selected ? FontWeight.w700 : FontWeight.w500,
             ),
-            boxShadow: on
-                ? [
-                    BoxShadow(
-                      color: p.accent.withValues(alpha: 0.35),
-                      blurRadius: 10,
-                    ),
-                  ]
-                : null,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(t.icon, size: 16, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                t.label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: on || selected
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  color: fg,
-                ),
-              ),
-              if (on) ...[
-                const SizedBox(width: 6),
-                Icon(
-                  AppIcons.checkCircle,
-                  size: 14,
-                  color: selected ? Colors.white : p.accent,
-                ),
-              ],
-            ],
-          ),
-        ),
+          if (on) ...[
+            const SizedBox(width: 6),
+            const Icon(AppIcons.checkCircle, size: 14),
+          ],
+        ],
       ),
     );
   }
@@ -324,10 +291,9 @@ class _LayerStyleEditorState extends State<LayerStyleEditor> {
                 ),
               ),
             ),
-            Switch(
+            GlassSwitch(
               key: const ValueKey('styleEnabled'),
               value: on,
-              activeThumbColor: p.accent,
               onChanged: (v) => _changed(() => _tab.setEnabled(fx, v)),
             ),
           ],

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glass_ui/glass_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -306,6 +307,27 @@ void main() {
     expect(mp.amount, closeTo(0.9, 0.05));
     await finger.up();
     await tester.pumpAndSettle();
+    expect(mp.amount, 0);
+  });
+
+  testWidgets('a resting cursor needs no frames, leaving the window lets go', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MagneticPointerHost(
+        child: SizedBox.expand(child: ColoredBox(color: Color(0xFF000000))),
+      ),
+    );
+    final mp = MagneticPointer.instance;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(100, 100));
+    await mouse.moveTo(const Offset(120, 100));
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    expect(mp.amount, closeTo(0.4, 0.01));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await mouse.removePointer();
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
     expect(mp.amount, 0);
   });
 }

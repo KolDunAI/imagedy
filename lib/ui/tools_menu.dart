@@ -11,6 +11,7 @@ import '../state/editor_controller.dart';
 import 'package:glass_ui/glass_ui.dart';
 
 import 'app_icons.dart';
+import 'glass_settings.dart';
 import 'color_swatches.dart' show showDualColorPicker;
 
 IconData toolIcon(ToolType t) => switch (t) {
@@ -368,11 +369,24 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
             enabled: layer?.hasPixels ?? false,
           ),
       ],
+      [
+        GlassMenuItem(
+          value: toggleGlassSettings,
+          label: 'Glass settings',
+          icon: AppIcons.glass,
+          checked: GlassTuningHost.open.value,
+        ),
+      ],
     ];
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: GlassTuningHost.open,
+    builder: (context, _, _) => _bar(context),
+  );
+
+  Widget _bar(BuildContext context) {
     final entries = <GlassMenuItem<VoidCallback>?>[]; // null = separator
     for (final group in _groups(context)) {
       if (entries.isNotEmpty) entries.add(null);
@@ -416,11 +430,6 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
                   // a button crossing the edge gets narrower, then melts into it
                   return EdgeMelt(
                     viewportExtent: box.maxWidth,
-                    color: it.checked
-                        ? p.activeFill
-                        : it.danger && it.enabled
-                        ? const Color(0xFFB3261E)
-                        : null,
                     child: GlassButton(
                       key: ValueKey('menu.${it.label}'),
                       icon: it.icon!,

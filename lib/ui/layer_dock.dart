@@ -281,72 +281,62 @@ class LayerDockState extends State<LayerDock> {
   // Tiles
 
   Widget _thumbBox(BuildContext context, PhotoLayer l, {bool active = false}) {
-    final p = GlassScope.paletteOf(context);
     final s = _thumbSize;
-    Widget inner;
     if (l.isGroup || l.isAdjustment) {
-      inner = ColoredBox(
-        color: p.accent.withValues(alpha: 0.18),
-        child: Center(
-          child: Icon(
-            l.isGroup
-                ? ((_expanded[l.id] ?? true)
-                      ? AppIcons.groupOpen
-                      : AppIcons.group)
-                : AppIcons.adjustment,
-            size: 20,
-            color: l.visible ? p.text : p.textMuted,
+      return SizedBox.fromSize(
+        size: s,
+        child: GlassTile(
+          radius: 9,
+          selected: active,
+          enabled: l.visible,
+          child: Center(
+            child: Icon(
+              l.isGroup
+                  ? ((_expanded[l.id] ?? true)
+                        ? AppIcons.groupOpen
+                        : AppIcons.group)
+                  : AppIcons.adjustment,
+              size: 20,
+            ),
           ),
         ),
       );
-    } else {
-      inner = FutureBuilder<ui.Image?>(
-        future: _thumb(l.id, l.image, l.version),
-        builder: (context, snap) =>
-            CustomPaint(painter: ThumbPainter(snap.data, l.visible)),
-      );
     }
-    return Container(
-      width: s.width,
-      height: s.height,
+    return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(9),
-        border: Border.all(
-          color: active ? p.accent : p.glassBorder,
-          width: active ? 2 : 1,
-        ),
         boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 4)],
       ),
-      // the preview itself is rounded too
-      child: ClipRRect(borderRadius: BorderRadius.circular(8), child: inner),
+      child: GlassSwatch(
+        width: s.width,
+        height: s.height,
+        radius: 9,
+        selected: active,
+        child: FutureBuilder<ui.Image?>(
+          future: _thumb(l.id, l.image, l.version),
+          builder: (context, snap) =>
+              CustomPaint(painter: ThumbPainter(snap.data, l.visible)),
+        ),
+      ),
     );
   }
 
   Widget _maskBox(BuildContext context, PhotoLayer l) {
-    final p = GlassScope.paletteOf(context);
     final s = _thumbSize;
     final editing = c.editTarget == EditTarget.mask && c.activeLayerId == l.id;
     return Tooltip(
       message: editing ? 'Painting on the mask' : 'Layer mask',
-      child: Container(
+      child: GlassSwatch(
         width: s.width,
         height: s.height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: editing ? p.accent : p.glassBorder,
-            width: editing ? 2 : 1,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Opacity(
-            opacity: l.maskEnabled ? 1 : 0.4,
-            child: FutureBuilder<ui.Image?>(
-              future: _thumb('${l.id}.mask', l.mask!, l.version),
-              builder: (context, snap) =>
-                  CustomPaint(painter: ThumbPainter(snap.data, true)),
-            ),
+        radius: 9,
+        selected: editing,
+        child: Opacity(
+          opacity: l.maskEnabled ? 1 : 0.4,
+          child: FutureBuilder<ui.Image?>(
+            future: _thumb('${l.id}.mask', l.mask!, l.version),
+            builder: (context, snap) =>
+                CustomPaint(painter: ThumbPainter(snap.data, true)),
           ),
         ),
       ),
@@ -400,14 +390,12 @@ class LayerDockState extends State<LayerDock> {
           isOpen
               ? _rowButton(_eyeAction(l))
               : _miniIcon(
-                  context,
                   l.visible ? AppIcons.eye : AppIcons.eyeOff,
                   l.visible ? 'Hide layer' : 'Show layer',
                   () => _toggleVisible(l),
                 ),
         if (showEye && l.isGroup)
           _miniIcon(
-            context,
             (_expanded[l.id] ?? true) ? AppIcons.up : AppIcons.down,
             (_expanded[l.id] ?? true) ? 'Collapse group' : 'Expand group',
             () => setState(() => _expanded[l.id] = !(_expanded[l.id] ?? true)),
@@ -454,16 +442,6 @@ class LayerDockState extends State<LayerDock> {
         thumb,
       ],
     );
-    final bg = Color.lerp(
-      Colors.transparent,
-      active
-          ? Color.alphaBlend(
-              p.accent.withValues(alpha: 0.18),
-              p.solidFill,
-            ).withValues(alpha: 0.6)
-          : p.solidFill.withValues(alpha: 0.6),
-      (t * 2).clamp(0.0, 1.0),
-    )!;
     final tile = Semantics(
       button: true,
       selected: active,
@@ -486,25 +464,22 @@ class LayerDockState extends State<LayerDock> {
         onDragStart: (at) => _dragStart(l, at),
         onDragUpdate: _dragMove,
         onDragEnd: _dragEnd,
-        child: Container(
+        child: SizedBox(
           width: w,
           height: h,
-          padding: const EdgeInsets.fromLTRB(2, 4, 4, 4),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: Color.lerp(
-                Colors.transparent,
-                active ? p.highlightBorder : p.glassBorder,
-                (t * 2).clamp(0.0, 1.0),
-              )!,
+          // the glass comes as the row stretches, the closed one is only
+          // its thumbnail
+          child: GlassCard(
+            radius: 14,
+            padding: const EdgeInsets.fromLTRB(3, 4, 5, 4),
+            fit: StackFit.passthrough,
+            tint: active ? p.accent : null,
+            presence: (t * 2).clamp(0.0, 1.0),
+            child: ClipRect(
+              child: w < 100
+                  ? Align(alignment: Alignment.centerRight, child: thumb)
+                  : row,
             ),
-          ),
-          child: ClipRect(
-            child: w < 100
-                ? Align(alignment: Alignment.centerRight, child: thumb)
-                : GlassSurface(fill: bg, child: row),
           ),
         ),
       ),
@@ -533,24 +508,16 @@ class LayerDockState extends State<LayerDock> {
     if (openId != null) open(null);
   }
 
-  Widget _miniIcon(
-    BuildContext context,
-    IconData icon,
-    String tip,
-    VoidCallback onTap,
-  ) {
-    final p = GlassScope.paletteOf(context);
+  Widget _miniIcon(IconData icon, String tip, VoidCallback onTap) {
     return _claim(
       Tooltip(
         message: tip,
-        child: InkResponse(
-          radius: 16,
-          canRequestFocus: false,
+        child: GlassTile(
+          radius: 13,
+          strength: 0.6,
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(5),
-            child: Icon(icon, size: 17, color: p.text),
-          ),
+          padding: const EdgeInsets.all(5),
+          child: Icon(icon, size: 17),
         ),
       ),
     );
@@ -842,8 +809,7 @@ class LayerDockState extends State<LayerDock> {
                 label: fxOn ? 'Layer style · on' : 'Layer style',
                 expand: true,
                 small: true,
-                // not `active`: that one grows past the edges of the card
-                primary: fxOn,
+                active: fxOn,
                 onPressed: () => _openSettings(
                   () => showLayerStyleDialog(this.context, c, l),
                 ),
@@ -1305,27 +1271,28 @@ class _NameFieldState extends State<_NameField> {
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassScope.paletteOf(context);
     return Center(
-      child: Container(
+      child: SizedBox(
         height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: p.glassFill,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: p.accent),
-        ),
-        child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.escape): _finish},
-          child: TextField(
-            controller: _text,
-            autofocus: true,
-            style: widget.style,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration.collapsed(hintText: 'Name'),
-            onSubmitted: _finish,
-            onTapOutside: (_) => _finish(_text.text),
+        child: GlassField(
+          focused: true,
+          radius: 10,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Center(
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): _finish,
+              },
+              child: TextField(
+                controller: _text,
+                autofocus: true,
+                style: widget.style,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration.collapsed(hintText: 'Name'),
+                onSubmitted: _finish,
+                onTapOutside: (_) => _finish(_text.text),
+              ),
+            ),
           ),
         ),
       ),

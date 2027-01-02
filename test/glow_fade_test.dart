@@ -34,20 +34,18 @@ class _HarnessState extends State<_Harness> {
   }
 }
 
-/// Альфа внешнего свечения первой кнопки (первая тень в списке).
-double _glowAlpha(WidgetTester tester, int index) {
-  final boxes = find.descendant(
-    of: find.byType(GlassButton).at(index),
-    matching: find.byType(DecoratedBox),
-  );
-  for (final e in tester.widgetList<DecoratedBox>(boxes)) {
-    final d = e.decoration;
-    if (d is BoxDecoration && d.boxShadow != null && d.boxShadow!.isNotEmpty) {
-      return d.boxShadow!.first.color.a;
-    }
-  }
-  return 0;
-}
+/// Сила внешнего свечения кнопки.
+double _glowAlpha(WidgetTester tester, int index) => tester
+    .renderObjectList<RenderLiquidSurface>(
+      find.descendant(
+        of: find.byType(GlassButton).at(index),
+        matching: find.byElementPredicate(
+          (e) => e.renderObject is RenderLiquidSurface,
+        ),
+      ),
+    )
+    .first
+    .debugHalo;
 
 void main() {
   testWidgets('deselection glow fades smoothly, no single-frame pop', (
@@ -65,7 +63,8 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
 
-    expect(_glowAlpha(tester, 0), 0.55, reason: 'active glow baseline');
+    final full = _glowAlpha(tester, 0);
+    expect(full, greaterThan(0.2), reason: 'active glow baseline');
 
     final alphas = <double>[];
     final gesture = await tester.startGesture(
@@ -87,8 +86,12 @@ void main() {
     var prev = alphas.first;
     var midFrames = 0;
     for (final a in alphas) {
-      expect(prev - a, lessThanOrEqualTo(0.35), reason: 'pop in fade ramp');
-      if (a > 0.1 && a < 0.5) midFrames++;
+      expect(
+        prev - a,
+        lessThanOrEqualTo(full * 0.64),
+        reason: 'pop in fade ramp',
+      );
+      if (a > full * 0.15 && a < full * 0.9) midFrames++;
       prev = a;
     }
     expect(midFrames, greaterThanOrEqualTo(3));

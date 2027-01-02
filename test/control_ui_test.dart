@@ -3,9 +3,9 @@ import 'dart:ui' show Offset, Size;
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glass_ui/glass_ui.dart' show EditableName, GlassDialog;
-import 'package:material_ui/material_ui.dart'
-    show FilledButton, Switch, TextButton, TextField, ValueKey;
+import 'package:glass_ui/glass_ui.dart'
+    show EditableName, GlassDialog, GlassSwitch, GlassTextButton;
+import 'package:material_ui/material_ui.dart' show TextField, ValueKey;
 import 'package:multiedy/control/app_control.dart';
 import 'package:multiedy/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,7 +39,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('agentControl')));
       await _settle(tester);
       expect(find.text('Let Claude control Multiedy'), findsOneWidget);
-      expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
+      expect(
+        tester.widget<GlassSwitch>(find.byType(GlassSwitch).last).value,
+        isFalse,
+      );
       await tester.tap(find.byKey(const ValueKey('openAgentChat')));
       await _settle(tester);
       expect(find.byKey(const ValueKey('agentPanel')), findsOneWidget);
@@ -90,14 +93,14 @@ void main() {
         await tapMenuEntry(tester, '$name…');
         expect(find.byKey(const ValueKey('filterPreview')), findsOneWidget);
         expect(tester.takeException(), isNull, reason: name);
-        await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+        await tester.tap(find.widgetWithText(GlassTextButton, 'Cancel'));
         await _settle(tester);
       }
       await tapMenuEntry(tester, 'Canvas size…');
       expect(tester.takeException(), isNull);
       await tester.enterText(find.byType(TextField).at(0), '300');
       await tester.enterText(find.byType(TextField).at(1), '200');
-      await tester.tap(find.byType(FilledButton).last);
+      await tester.tap(find.byType(GlassTextButton).last);
       await _settle(tester);
       expect(find.text('Canvas 300×200'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -105,7 +108,7 @@ void main() {
       await tapMenuEntry(tester, 'Grow, shrink, soften edge…');
       await tester.tap(find.text('Shrink'));
       await _settle(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Apply'));
+      await tester.tap(find.widgetWithText(GlassTextButton, 'Apply'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
       await tapMenuEntry(tester, 'Replace background…');
@@ -113,7 +116,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('background.blurredPhoto')));
       await _settle(tester);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.tap(find.widgetWithText(GlassTextButton, 'Cancel'));
       await _settle(tester);
       expect(find.byKey(const ValueKey('backgroundPreview')), findsNothing);
       await tapMenuEntry(tester, 'Generate picture…');
@@ -124,7 +127,7 @@ void main() {
       );
       await _settle(tester);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.tap(find.widgetWithText(GlassTextButton, 'Cancel'));
       await _settle(tester);
       expect(find.byKey(const ValueKey('generate.prompt')), findsNothing);
     });
