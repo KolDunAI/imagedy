@@ -281,6 +281,7 @@ class _BackgroundDialogState extends State<_BackgroundDialog> {
                   tooltip: label,
                   small: true,
                   active: s.kind == kind,
+                  showDisabled: true, // only while a picture loads
                   onPressed: _loading ? null : () => _choose(kind),
                 ),
             ],
@@ -361,6 +362,7 @@ class _BackgroundDialogState extends State<_BackgroundDialog> {
         ),
         GlassTextButton(
           primary: true,
+          showDisabled: true,
           onPressed: _loading
               ? null
               : () => Navigator.pop(context, (

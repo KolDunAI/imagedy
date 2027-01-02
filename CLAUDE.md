@@ -155,12 +155,15 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             select all/invert + red Deselect; toolIcon().
     layer_dock.dart         Layers as a right-edge StretchDock: rounded thumbs
                             with the doc aspect ratio, stretch toward pointer
-                            (name + mask shown); tap = activate + open: its
-                            commands (_actions, most used first) appear in the
-                            row, as many as fit (_rowRoom), the rest under the
+                            (name, mask and commands shown); the commands
+                            (_actions, most used first) are in the row, as many
+                            as fit (_rowRoom), and act on that layer even if it
+                            is not active; press the layer, slide sideways to a
+                            command, release = run it (_slideLayer);
+                            tap = activate + open: the rest under the
                             opacity and blend controls that slide out below
                             (StretchDock.overhang). Double tap on the name =
-                            edit in place; hold + move (mouse: move) = drag in
+                            edit in place; hold + move up / down (mouse: move) = drag in
                             the stack (EditorController.moveLayers); hold =
                             select, longer hold = menu, both on release.
                             One "+" button on top: layer / group / adjustment /
@@ -216,6 +219,8 @@ Key invariants:
 - **Panning rebuilds nothing:** pan, zoom and the transform frame notify `EditorController.view` (`pingView()`), which only the canvas listens to; controller listeners rebuild the whole editor.
 - **Glass UI** comes from the copied BlueSketchy widgets via the `material_ui` package (every UI file imports `package:material_ui/material_ui.dart`, not `material.dart`) — header/dock/panels are `GlassCard`/`GlassButton`/`GlassSegmented`, dialogs `GlassDialog`, menus `showGlassMenu`. Colors come from `GlassScope.paletteOf(context)` roles, never hard-coded in new widgets. The editor root needs a `Material` ancestor (InkWells in segmented/buttons).
 - **Text on glass:** `AdaptiveBackdrop` in `_canvasArea` samples the canvas and aurora (1/12 size, at most ~10 times a second); through `AdaptiveInk` a `GlassButton` switches as a whole, like small Liquid Glass elements in iOS: light glass with dark text over a light picture, dark glass with light text over a dark one (`GlassSegmented`: text only). Cards, menus and dialogs keep the theme. Wrap other text that sits on glass in `AdaptiveInk` too; nothing that uses it may be inside `AdaptiveBackdrop`.
+- **Unavailable = not shown** (user rule): `GlassButton` / `GlassTextButton` without an action, disabled `StretchDockItem`s and menu entries take no space, and a `GlassCard` whose whole content is hidden goes away too. `showDisabled: true` only where a button is off for a moment (loading). In tests, put the editor into a state where the command works before looking for it.
+- **Press, slide, release:** buttons inside `SlideSelect` (`packages/glass_ui/lib/src/slide_select.dart`; `StretchDock` has it built in) highlight under a pressed pointer and work on release; a finger scrolls the list unless it holds first. Own gestures use `SlideSelection.update` / `release`.
 - **Layout:** canvas is the main content and fills the screen under floating UI; `WidthClass.of(constraints.maxWidth)` (<600 narrow: tools strip at the bottom; ≥600: tools dock on the left). Layers dock always on the right. Docks (`StretchDock` in glass_ui) pass touches on empty space to the canvas. All scroll containers clip (Clip.hardEdge). Narrow and wide layouts are regression-tested.
 - **Buttons press only on their visible shape:** `GlassButton` keeps a 48 dp layout box but hit-tests the face only; proximity press is off (`kGlassProximityPress = false`) and `MagneticMorph` transforms paint only (`transformHitTests: false`).
 

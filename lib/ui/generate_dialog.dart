@@ -134,6 +134,7 @@ class _GenerateDialogState extends State<_GenerateDialog> {
                     tooltip: m.label,
                     small: true,
                     active: m == _model,
+                    showDisabled: true, // the choice stays readable
                     onPressed: _busy
                         ? null
                         : () {
