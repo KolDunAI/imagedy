@@ -542,6 +542,7 @@ class EditorController extends ChangeNotifier {
 
   void _touch() {
     revision++;
+    contentRevision++;
     notifyListeners();
   }
 
@@ -914,7 +915,24 @@ class EditorController extends ChangeNotifier {
       _adjustEditKey = layer.id;
     }
     fn(s);
-    _touch();
+    revision++;
+    if (layer.id != _adjusting) contentRevision++;
+    notifyListeners();
+  }
+
+  /// Like [revision], but does not count new values of the [adjusting]
+  /// layer: everything else is as it was while this stays.
+  int contentRevision = 0;
+
+  /// Id of the adjustment layer whose settings are open: the canvas gets
+  /// ready to show its changes at once.
+  String? get adjusting => _adjusting;
+  String? _adjusting;
+
+  set adjusting(String? id) {
+    if (_disposed || _adjusting == id) return;
+    _adjusting = id;
+    notifyListeners();
   }
 
   /// A slider or curve is being dragged: the canvas may show a quicker,

@@ -25,6 +25,17 @@ void main() {
     }
   });
 
+  test('a little of shadows is a little change, also in bright colours', () {
+    for (final c in [_px(238, 190, 55), _px(214, 198, 84), _px(60, 90, 250)]) {
+      final plain = ToneAdjustment()..exposure = 0.4;
+      final a = plain.apply(c);
+      final b = (plain.clone()..shadows = 0.02).apply(c);
+      for (final d in [a.r - b.r, a.g - b.g, a.b - b.b]) {
+        expect(d.abs(), lessThan(4), reason: '$c: $a, $b');
+      }
+    }
+  });
+
   test('no setting turns the order of greys around', () {
     for (final a in [-1.0, 0.0, 1.0]) {
       for (final b in [-1.0, 0.0, 1.0]) {

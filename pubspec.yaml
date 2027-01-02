@@ -81,6 +81,10 @@ flutter:
       fonts:
         - asset: assets/fonts/MultiedyIcons.ttf
 
+  # Adjustment layers on the graphics card (lib/ui/adjustment_gpu.dart).
+  shaders:
+    - shaders/adjust.frag
+
   assets:
     # Local ONNX segmentation models (MobileSAM, MIT license).
     # Encoder 28 MB + decoder 16 MB — see lib/ai/mobile_sam_segmenter.dart.
