@@ -1127,7 +1127,7 @@ class _LensLayer extends ContainerLayer {
     if (own != null) _Shots.lend(own, shot!, blur);
     // в снимке под панелью нет её размытия и заливки: добавляет линза
     final bare = spec.onPanel && !shot!.full;
-    final below = bare ? shot!.blur : 0.0;
+    final below = bare ? shot.blur : 0.0;
     final soft = math.min(
       math.sqrt(blur * blur + below * below),
       math.max(blur, _Spec.softLimit),
