@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import 'edge_melt.dart' show RenderEdgeMelt;
+import 'edge_melt.dart' show MeltHost;
 import 'glass_light.dart';
 import 'glass_tuning.dart';
 import 'liquid_glass.dart';
@@ -233,6 +233,7 @@ class LiquidSurface extends StatefulWidget {
     this.blur,
     this.floating,
     this.plain = false,
+    this.melts = true,
     this.duration = const Duration(milliseconds: 180),
   });
 
@@ -282,6 +283,10 @@ class LiquidSurface extends StatefulWidget {
 
   /// Лёгкий режим: ровная заливка и рамка, без шейдеров.
   final bool plain;
+
+  /// Сливаться с краем прокрутки ([EdgeMelt], [MeltEdges]). false — для
+  /// кромки, наложенной на чужое содержимое.
+  final bool melts;
   final Duration duration;
 
   @override
@@ -404,6 +409,7 @@ class _LiquidSurfaceState extends State<LiquidSurface> {
               w.blur != 0 &&
               (w.floating ?? w.material.isLarge),
           plain: w.plain,
+          melts: w.melts,
           still: still,
           pixel: 1 / (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1),
           backdropId: share ? scope?.id : null,
@@ -438,6 +444,7 @@ class _Spec {
     required this.lens,
     required this.blurOnly,
     required this.plain,
+    required this.melts,
     required this.still,
     required this.pixel,
     required this.backdropId,
@@ -454,7 +461,7 @@ class _Spec {
 
   /// null — от размера элемента.
   final double? shadowBlur, shadowOffset, blur;
-  final bool dark, lens, blurOnly, plain, still;
+  final bool dark, lens, blurOnly, plain, melts, still;
   final int? backdropId, ownId;
   final Color under;
   final bool underDark;
@@ -479,6 +486,7 @@ class _Spec {
     lens,
     blurOnly,
     plain,
+    melts,
     still,
     pixel,
     backdropId,
@@ -538,6 +546,9 @@ typedef GlassShape = ({
 
   /// Слияние: 0 — целый элемент, 1 — ушёл в стенку.
   double melt,
+
+  /// Сливается с верхним или нижним краем, а не с левым или правым.
+  bool vertical,
 });
 
 class RenderLiquidSurface extends RenderProxyBox {
@@ -565,7 +576,7 @@ class RenderLiquidSurface extends RenderProxyBox {
   }
 
   Object? route;
-  RenderEdgeMelt? _melt;
+  MeltHost? _melt;
   double _glowNow = 0;
   final _lens = LayerHandle<_LensLayer>();
   final _clip = LayerHandle<ClipRectLayer>();
@@ -618,10 +629,14 @@ class RenderLiquidSurface extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    for (RenderObject? n = parent; n != null; n = n.parent) {
-      if (n is RenderEdgeMelt) {
-        _melt = n..surfaceAttached(this);
-        break;
+    if (_look.melts) {
+      for (RenderObject? n = parent; n != null; n = n.parent) {
+        // на другом стекле: сливается оно, вместе со всем, что на нём
+        if (n is RenderLiquidSurface && n._look.melts) break;
+        if (n case final MeltHost host) {
+          _melt = host..surfaceAttached(this);
+          break;
+        }
       }
     }
     GlassLight.instance.tilt.addListener(_onTilt);
@@ -684,8 +699,21 @@ class RenderLiquidSurface extends RenderProxyBox {
       wallRadius: 0,
       blend: 0,
       melt: 0,
+      vertical: false,
     );
   }
+
+  /// Сколько своего материала осталось у капли: дальше она — часть стенки.
+  static double _keep(GlassShape s) {
+    final x = ((s.melt - 0.3) / 0.7).clamp(0.0, 1.0);
+    return 1 - x * x * (3 - 2 * x);
+  }
+
+  /// Почти слившееся с краем не нажимается.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      (_melt == null || _shape.melt <= 0.5) &&
+      super.hitTest(result, position: position);
 
   @override
   bool hitTestSelf(Offset position) => RRect.fromRectAndRadius(
@@ -724,15 +752,19 @@ class RenderLiquidSurface extends RenderProxyBox {
       _fade.layer = null;
       return;
     }
-    final seen = s.side < 0
-        ? Rect.fromLTRB(s.wall.left, 0, s.rect.right, 0)
-        : Rect.fromLTRB(s.rect.left, 0, s.wall.right, 0);
+    final a = s.vertical ? s.wall.top : s.wall.left;
+    final b = s.vertical ? s.wall.bottom : s.wall.right;
+    final near = s.vertical ? s.rect.top : s.rect.left;
+    final far = s.vertical ? s.rect.bottom : s.rect.right;
+    final middle = s.side < 0 ? (a + far) / 2 : (near + b) / 2;
     final scale = 1 - s.melt;
     final c = size.center(Offset.zero);
-    final to = Offset(
-      Offset.lerp(c, seen.center, math.min(1, s.melt * 3))!.dx,
-      c.dy,
-    );
+    final at = ui.lerpDouble(
+      s.vertical ? c.dy : c.dx,
+      middle,
+      math.min(1, s.melt * 3),
+    )!;
+    final to = s.vertical ? Offset(c.dx, at) : Offset(at, c.dy);
     _fade.layer = context.pushOpacity(
       offset,
       alpha,
@@ -790,6 +822,7 @@ class RenderLiquidSurface extends RenderProxyBox {
         ..bevel = _bevel
         ..blur = wide ? 0 : sigma
         ..wide = wide
+        ..keep = _keep(s)
         ..shape = s
         ..offset = offset;
       _clip.layer = context.pushClipRect(
@@ -806,7 +839,7 @@ class RenderLiquidSurface extends RenderProxyBox {
   }
 
   void _paintMaterial(Canvas canvas, Offset offset, GlassShape s) {
-    final l = _look.look;
+    final l = s.melt == 0 ? _look.look : _look.look.faded(_keep(s));
     final shader = _shader;
     if (shader == null) {
       // шейдера ещё нет или лёгкий режим
@@ -853,7 +886,7 @@ class RenderLiquidSurface extends RenderProxyBox {
     f(wall.width);
     f(wall.height);
     f(s.wallRadius);
-    f(s.blend);
+    f(s.vertical ? -s.blend : s.blend);
     f(math.cos(angle));
     f(math.sin(angle));
     f(GlassParam.glintOpposite.value);
@@ -898,6 +931,7 @@ class RenderLiquidSurface extends RenderProxyBox {
 class _LensLayer extends ContainerLayer {
   late _Spec spec;
   late GlassShape shape;
+  double keep = 1;
   double bevel = 0, blur = 0;
   bool wide = false;
   Offset offset = Offset.zero;
@@ -956,7 +990,7 @@ class _LensLayer extends ContainerLayer {
       q(wall.width),
       q(wall.height),
       q(shape.wallRadius * scale),
-      q(shape.blend * scale),
+      q(shape.blend * scale) * (shape.vertical ? -1 : 1),
       // у стекла на панели насыщенность добавляет уже панель
       spec.under.a > 0
           ? 1
@@ -980,6 +1014,7 @@ class _LensLayer extends ContainerLayer {
         for (final c in [u.left, u.right]) ...[c.r, c.g, c.b, c.a],
       ] else
         for (var i = 0; i < 14; i++) 0,
+      keep,
     ];
     if (_filter == null || !listEquals(key, _key)) {
       _key = key;
