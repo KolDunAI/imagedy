@@ -149,7 +149,9 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             overlay); enabled tabs highlighted; one undo step.
     solo.dart               SoloHost / Solo: while a slider or curve is dragged
                             its menu turns invisible and only that control
-                            stays; showLiveSettingsDialog = clear glass, no
+                            stays, with no panel behind it: SoloShade (dark
+                            edge, readable on light pictures) + SoloValue (the
+                            value on small glass); showLiveSettingsDialog = clear glass, no
                             dimming (adjustment, layer style)
     composite_feed.dart     Canvas picture: one at a time, every finished one
                             is shown; smaller while EditorController.liveEdit
@@ -165,7 +167,9 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             of Icons; a new icon is drawn in tool/icons/icons.py
                             and built with tool/icons/build.py (the file says how)
     color_picker.dart       HSV picker panel; controls.dart (sliders/dropdowns)
-    curves_editor.dart      Interactive curve editor widget
+    curves_editor.dart      Interactive curve editor; GlassCurve draws the line as
+                            a thin glowing line with glass drops, from the same smooth
+                            CurvesAdjustment.evaluator() that the LUT uses
 ```
 
 Key invariants:

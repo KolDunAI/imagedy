@@ -1,7 +1,8 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glass_ui/glass_ui.dart' show GlassSlider, StretchDock;
+import 'package:glass_ui/glass_ui.dart'
+    show GlassCard, GlassSlider, StretchDock;
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:multiedy/ui/app_icons.dart';
@@ -39,6 +40,23 @@ final _tiles = find.byWidgetPredicate(
 final _options = find.byKey(const ValueKey('addLayerOptions'));
 final _addButton = find.byKey(const ValueKey('addLayerButton'));
 final _solo = find.byKey(const ValueKey('soloControl'));
+final _soloValue = find.byKey(const ValueKey('soloValue'));
+
+/// While a control is dragged no panel covers the picture: the only glass
+/// is the small piece with the current value.
+void _expectBareSolo(WidgetTester tester, String value) {
+  expect(
+    find.descendant(of: _solo, matching: find.byType(GlassCard)),
+    findsOneWidget,
+  );
+  final size = tester.getSize(_soloValue);
+  expect(size.width, lessThan(110));
+  expect(size.height, lessThan(40));
+  expect(
+    find.descendant(of: _soloValue, matching: find.text(value)),
+    findsOneWidget,
+  );
+}
 
 Finder _slider(String label) => find.descendant(
   of: find.byWidgetPredicate((w) => w is LabeledSlider && w.label == label),
@@ -95,7 +113,18 @@ void main() {
       expect(layer.opacity, inInclusiveRange(0.2, 0.45));
       expect(_menuOpacity(tester, _addButton), 0);
       expect(_solo, findsOneWidget);
-      expect(tester.getRect(_solo).overlaps(rect), isTrue);
+      _expectBareSolo(tester, '${(layer.opacity * 100).round()}%');
+      expect(
+        find.descendant(of: _solo, matching: find.text('Opacity')),
+        findsNothing,
+      );
+      // the slider shown alone is exactly over the one being dragged
+      expect(
+        tester.getRect(
+          find.descendant(of: _solo, matching: find.byType(GlassSlider)).last,
+        ),
+        rect,
+      );
       expect(c.liveEdit, isTrue);
       await drag.up();
       await _settle(tester);
@@ -160,6 +189,10 @@ void main() {
       );
       expect(_menuOpacity(tester, find.text('Done')), 0);
       expect(_solo, findsOneWidget);
+      _expectBareSolo(
+        tester,
+        layer.adjustment!.tone.brightness.toStringAsFixed(2),
+      );
       await drag.up();
       await _settle(tester);
       expect(_menuOpacity(tester, find.text('Done')), 1);
@@ -178,6 +211,16 @@ void main() {
       expect(layer.adjustment!.curvesIdentity, isFalse);
       expect(_menuOpacity(tester, find.text('Done')), 0);
       expect(_solo, findsOneWidget);
+      final point = layer.adjustment!.curves.points[1];
+      _expectBareSolo(
+        tester,
+        '${(point.dx * 255).round()} → ${(point.dy * 255).round()}',
+      );
+      // above the finger, and on the screen
+      final shown = tester.getRect(_soloValue);
+      final finger = tester.getCenter(find.byType(CurvesEditor)).dy - 36;
+      expect(shown.bottom, lessThan(finger - 20));
+      expect(shown.top, greaterThan(0));
       await curve.up();
       await _settle(tester);
       expect(_menuOpacity(tester, find.text('Done')), 1);
