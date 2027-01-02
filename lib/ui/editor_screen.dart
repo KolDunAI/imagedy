@@ -691,6 +691,7 @@ class _EditorScreenState extends State<EditorScreen> {
     bool small = false,
   }) => StretchDockItem(
     id: id,
+    enabled: run != null,
     open: open,
     stretch: stretch,
     builder: (context, t) {
@@ -914,8 +915,14 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ],
       ],
-    ].where((g) => g.isNotEmpty).toList();
+    ].map(_usable).where((g) => g.isNotEmpty).toList();
   }
+
+  /// What cannot be used now is not shown.
+  static List<StretchDockItem> _usable(List<StretchDockItem> items) => [
+    for (final it in items)
+      if (it.enabled) it,
+  ];
 
   /// Quick tools. No tool: the last used tool of every type. A tool
   /// picked: all tools of its type, "cancel tool", and the type's
@@ -1640,14 +1647,17 @@ class _EditorScreenState extends State<EditorScreen> {
       key: ValueKey('strip.${it.id}'),
       child: it.builder(context, 0),
     );
-    final groups = _dockGroups;
-    return GlassCard(
+    final groups = [
+      for (final g in _dockGroups)
+        if (_usable(g) case final usable when usable.isNotEmpty) usable,
+    ];
+    final strip = GlassCard(
       key: const ValueKey('toolStrip'),
       radius: Dims.sideRadius,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Row(
         children: [
-          for (final it in _dockHeader) button(it),
+          for (final it in _usable(_dockHeader)) button(it),
           Expanded(
             child: GlassScrollRow(
               // room for the glow of the active tool
@@ -1665,6 +1675,8 @@ class _EditorScreenState extends State<EditorScreen> {
         ],
       ),
     );
+    // press one button, slide to another, release
+    return SlideSelect(axis: Axis.horizontal, child: strip);
   }
 
   /// Tool settings at the bottom: collapsed into a button by default.

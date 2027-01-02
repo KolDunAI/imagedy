@@ -1233,7 +1233,11 @@ class EditorController extends ChangeNotifier {
   /// Can the active layer be deleted (the document keeps ≥ 1 pixel layer).
   bool get canDeleteActive {
     final layer = activeLayer;
-    if (layer == null) return false;
+    return layer != null && canDeleteLayer(layer);
+  }
+
+  /// Something with pixels stays when [layer] alone is deleted.
+  bool canDeleteLayer(PhotoLayer layer) {
     final ids = layer.selfAndDescendants.map((l) => l.id).toSet();
     return doc.allLayers.any((l) => !ids.contains(l.id) && l.hasPixels);
   }
@@ -1260,6 +1264,14 @@ class EditorController extends ChangeNotifier {
   /// Move the active layer one step up (+1) or down (−1) in the stack,
   /// Photoshop-style: stepping onto a group enters it, stepping past the
   /// top/bottom of a group leaves it.
+  /// Is there a place for [layer] one step up (1) or down (-1)?
+  bool canMoveLayer(PhotoLayer layer, int direction) {
+    final pos = doc.positionOf(layer.id);
+    if (pos == null) return false;
+    return doc.parentOf(layer.id) != null ||
+        (direction > 0 ? pos.$2 < pos.$1.length - 1 : pos.$2 > 0);
+  }
+
   void moveActiveLayer(int direction) {
     final pos = doc.positionOf(activeLayerId);
     if (pos == null || direction == 0) return;
@@ -1344,8 +1356,10 @@ class EditorController extends ChangeNotifier {
     return true;
   }
 
-  bool get canMergeActiveDown {
-    final pos = doc.positionOf(activeLayerId);
+  bool get canMergeActiveDown => canMergeLayerDown(activeLayerId);
+
+  bool canMergeLayerDown(String id) {
+    final pos = doc.positionOf(id);
     return pos != null && canMergeDownIn(pos.$1, pos.$2);
   }
 

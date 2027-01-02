@@ -105,7 +105,8 @@ void main() {
         expect(_tipStarts(g), findsOneWidget, reason: g);
       }
       expect(_tip('Put the tool away'), findsNothing);
-      expect(_tip('Undo'), findsOneWidget); // pinned on top
+      expect(_tip('Undo'), findsNothing); // nothing to undo: not shown
+      expect(_tip('Redo'), findsNothing);
       // brush type: brush, eraser, eyedropper + cancel; nothing else
       await _tap(tester, _tipStarts('Brush: ').first);
       await _settle(tester);
@@ -134,6 +135,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await _settle(tester);
       expect(_tip('Deselect'), findsOneWidget);
+      expect(_tip('Undo'), findsOneWidget); // pinned on top
       await _tap(tester, _tip('Deselect'));
       await _settle(tester);
       expect(_tip('Deselect'), findsNothing);
@@ -170,17 +172,26 @@ void main() {
       expect(_tip('Put the tool away'), findsOneWidget);
       expect(_tip('Add to selection'), findsOneWidget);
       await tapMenuEntry(tester, 'New group');
-      final menu = find.byType(ToolsMenuBar);
-      expect(
-        find.descendant(of: menu, matching: find.text('New group')),
-        size.width < 700 ? findsNothing : findsOneWidget,
-      );
+      final labels = tester
+          .widgetList<GlassButton>(
+            find.descendant(
+              of: find.byType(ToolsMenuBar),
+              matching: find.byType(GlassButton),
+            ),
+          )
+          .map((b) => b.label);
+      expect(labels, everyElement(size.width < 700 ? isNull : isNotNull));
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('$label: every menu entry has its own icon; the wheel '
         'scrolls the menu', (tester) async {
       await _boot(tester, size);
+      // commands that cannot be used are not shown: two layers, a selection
+      tester.widget<ColorSwatches>(find.byType(ColorSwatches)).controller
+        ..addBlankLayer()
+        ..selectAll();
+      await _settle(tester);
       final menu = find.byType(ToolsMenuBar);
       final position = tester
           .state<ScrollableState>(
@@ -225,7 +236,7 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const ValueKey('layerControls')), findsOneWidget);
       expect(_tip('Duplicate layer'), findsOneWidget);
-      expect(_tip('Delete layer'), findsOneWidget);
+      expect(_tip('Delete layer'), findsNothing); // the only layer
       await _tap(tester, find.byKey(const ValueKey('layerStyleButton')));
       await _settle(tester);
       expect(find.byType(LayerStyleEditor), findsOneWidget);
@@ -417,6 +428,9 @@ void main() {
     expect(c.cropAspect, 1);
     expect(c.cropRect!.width, c.cropRect!.height);
     c.setTool(ToolType.polygonLasso);
+    await _settle(tester);
+    expect(_tip('Remove the last point'), findsNothing); // no points yet
+    await tester.tapAt(const Offset(500, 400), kind: PointerDeviceKind.mouse);
     await _settle(tester);
     expect(_tip('Remove the last point'), findsOneWidget);
     expect(tester.takeException(), isNull);

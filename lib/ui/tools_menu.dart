@@ -389,8 +389,11 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
   Widget _bar(BuildContext context) {
     final entries = <GlassMenuItem<VoidCallback>?>[]; // null = separator
     for (final group in _groups(context)) {
+      // what cannot be used now is not shown
+      final usable = group.where((it) => it.enabled);
+      if (usable.isEmpty) continue;
       if (entries.isNotEmpty) entries.add(null);
-      entries.addAll(group);
+      entries.addAll(usable);
     }
     final p = GlassScope.paletteOf(context);
     final labels = widget.showLabels;
@@ -440,7 +443,7 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
                       flat: true,
                       danger: it.danger,
                       active: it.checked,
-                      onPressed: it.enabled ? it.value : null,
+                      onPressed: it.value,
                     ),
                   );
                 },

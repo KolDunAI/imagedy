@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glass_ui/glass_ui.dart' show GlassButton;
+import 'package:glass_ui/glass_ui.dart' show GlassButton, LiquidSurface;
 import 'package:material_ui/material_ui.dart';
 import 'package:multiedy/main.dart';
 import 'package:multiedy/model/document.dart';
@@ -152,6 +152,144 @@ void main() {
       expect(b.left, greaterThan(panel.left));
       expect(b.right, lessThan(panel.right));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a hovered layer shows its commands, they act on it', (
+    tester,
+  ) async {
+    final c = await _stack(tester, const Size(1400, 900));
+    final a = c.doc.layers[1], top = c.doc.layers[3];
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(700, 500));
+    await mouse.moveTo(_thumb(tester, a));
+    await _settle(tester);
+    expect(_controls, findsNothing);
+    final row = tester.getRect(_tile(a));
+    Finder inRow(String tip) =>
+        find.descendant(of: _tile(a), matching: _tip(tip));
+    for (final tip in ['Hide layer', 'Lock layer', 'Delete layer']) {
+      expect(row.contains(tester.getCenter(inRow(tip))), isTrue, reason: tip);
+    }
+    final at = tester.getCenter(inRow('Delete layer'));
+    await mouse.moveTo(at);
+    await _settle(tester);
+    await mouse.down(at);
+    await mouse.up();
+    await _settle(tester);
+    expect(_names(c.doc.layers), ['Bg', 'B', 'C']);
+    expect(c.activeLayerId, top.id); // the active layer stays active
+  });
+
+  testWidgets('a single layer has no commands that cannot work', (
+    tester,
+  ) async {
+    final c = await _boot(tester, const Size(1400, 900));
+    await _open(tester, c.doc.layers.single);
+    expect(_tip('Duplicate layer'), findsOneWidget);
+    for (final tip in ['Delete layer', 'Merge down', 'Move up', 'Move down']) {
+      expect(_tip(tip), findsNothing, reason: tip);
+    }
+  });
+
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+    testWidgets('${kind.name}: hold a layer, slide to a command, release', (
+      tester,
+    ) async {
+      final c = await _stack(tester, const Size(440, 960));
+      final a = c.doc.layers[1];
+      final from = _thumb(tester, a);
+      Future<TestGesture> slideTo(String tip) async {
+        final g = await tester.startGesture(from, kind: kind);
+        await _settle(tester);
+        final to = tester.getCenter(
+          find.descendant(of: _tile(a), matching: _tip(tip)),
+        );
+        for (var i = 1; i <= 8; i++) {
+          await g.moveTo(Offset.lerp(from, to, i / 8)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        return g;
+      }
+
+      Color? halo(String tip) => tester
+          .widget<LiquidSurface>(
+            find
+                .descendant(
+                  of: find.descendant(of: _tile(a), matching: _tip(tip)),
+                  matching: find.byType(LiquidSurface),
+                )
+                .first,
+          )
+          .color;
+      var g = await slideTo('Lock layer');
+      expect(halo('Lock layer'), isNot(halo('Hide layer')));
+      expect(a.locked, isFalse);
+      await g.up();
+      await _settle(tester);
+      expect(a.locked, isTrue);
+      expect(_controls, findsNothing);
+      expect(_names(c.doc.layers), ['Bg', 'A', 'B', 'C']);
+
+      // once on a command, leaving the row cancels and moves nothing
+      g = await slideTo('Unlock layer');
+      await g.moveBy(const Offset(0, -200));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('layerDragged')), findsNothing);
+      await g.up();
+      await _settle(tester);
+      expect(a.locked, isTrue);
+      expect(_names(c.doc.layers), ['Bg', 'A', 'B', 'C']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a finger that flicks a layer up without holding moves '
+      'nothing', (tester) async {
+    final c = await _stack(tester, const Size(440, 960));
+    final g = await tester.startGesture(_thumb(tester, c.doc.layers[1]));
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(0, -15));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('layerDragged')), findsNothing);
+    await g.up();
+    await _settle(tester);
+    expect(_names(c.doc.layers), ['Bg', 'A', 'B', 'C']);
+  });
+
+  for (final size in const [Size(1400, 900), Size(440, 960)]) {
+    testWidgets('quick tools at ${size.width}: press one, release on '
+        'another', (tester) async {
+      final c = await _boot(tester, size);
+      Offset at(String s) => tester.getCenter(
+        find
+            .byWidgetPredicate(
+              (w) => w is GlassButton && w.tooltip.startsWith(s),
+            )
+            .first,
+      );
+      final g = await tester.startGesture(at('Move: '));
+      await tester.pump(const Duration(milliseconds: 300));
+      for (var i = 1; i <= 8; i++) {
+        await g.moveTo(Offset.lerp(at('Move: '), at('Brush: '), i / 8)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.moveTo(at('Brush: '));
+      await tester.pump();
+      expect(c.tool, ToolType.none);
+      await g.up();
+      await _settle(tester);
+      expect(c.tool, ToolType.brush);
+      // released past the buttons: nothing
+      final g2 = await tester.startGesture(at('Eraser'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await g2.moveTo(Offset(size.width / 2, size.height / 2));
+      await tester.pump();
+      await g2.up();
+      await _settle(tester);
+      expect(c.tool, ToolType.brush);
     });
   }
 

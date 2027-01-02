@@ -167,13 +167,13 @@ class _MiniButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (onTap == null) return const SizedBox.shrink();
     return Tooltip(
       message: tooltip,
       // its own glass: the arrows stay readable over any picture
       child: GlassTile(
         radius: 11,
         strength: 0.8,
-        enabled: onTap != null,
         onTap: onTap,
         padding: const EdgeInsets.all(3),
         child: child,
