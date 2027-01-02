@@ -323,13 +323,18 @@ Future<void> saveProject(String dir, PhotoDocument doc) async {
       File('${tmp.path}/${e.key}').writeAsBytesSync(img.encodePng(im));
     }
     File('${tmp.path}/project.json').writeAsStringSync(p.json);
-    final old = Directory(dir);
-    final trash = Directory('$dir.old');
-    if (trash.existsSync()) trash.deleteSync(recursive: true);
-    if (old.existsSync()) old.renameSync(trash.path);
-    tmp.renameSync(dir);
-    if (trash.existsSync()) trash.deleteSync(recursive: true);
+    swapInProject(tmp.path, dir);
   });
+}
+
+/// Puts the finished project folder [from] in the place of [dir].
+void swapInProject(String from, String dir) {
+  final old = Directory(dir);
+  final trash = Directory('$dir.old');
+  if (trash.existsSync()) trash.deleteSync(recursive: true);
+  if (old.existsSync()) old.renameSync(trash.path);
+  Directory(from).renameSync(dir);
+  if (trash.existsSync()) trash.deleteSync(recursive: true);
 }
 
 /// Load the project in folder [dir].

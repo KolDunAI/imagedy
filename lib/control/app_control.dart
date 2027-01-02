@@ -295,6 +295,9 @@ class AppControl extends ChangeNotifier {
     return McpToolResult.json(_status());
   }
 
+  /// Saves the open project and returns to the project list.
+  Future<void> leaveEditor() => _leaveEditor();
+
   Future<void> _leaveEditor() async {
     final editor = _editor;
     if (editor == null) return;
@@ -461,7 +464,13 @@ class AppControl extends ChangeNotifier {
           await host.library.refresh();
           for (final e in host.library.entries) {
             if (e.dir.split(RegExp(r'[\\/]')).last == a['id']) {
-              return _show(e.dir, await host.library.load(e), host);
+              // the sync must not replace it between reading and opening
+              host.library.hold(e.dir);
+              try {
+                return await _show(e.dir, await host.library.load(e), host);
+              } finally {
+                host.library.release(e.dir);
+              }
             }
           }
           throw McpToolError('No project "${a['id']}". Call list_projects.');

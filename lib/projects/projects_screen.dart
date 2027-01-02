@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:glass_ui/glass_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../cloud/cloud_dialog.dart';
+import '../cloud/cloud_sync.dart';
 import '../model/project_io.dart';
 import '../ui/control_dialog.dart';
 import '../ui/glass_settings.dart';
@@ -21,6 +23,7 @@ class ProjectsScreen extends StatefulWidget {
     required this.onImport,
     required this.onOpen,
     this.onCycleTheme,
+    this.cloud,
   });
 
   final ProjectLibrary library;
@@ -30,6 +33,9 @@ class ProjectsScreen extends StatefulWidget {
   final VoidCallback onImport;
   final void Function(ProjectInfo e) onOpen;
   final VoidCallback? onCycleTheme;
+
+  /// Sync with other devices.
+  final CloudSync? cloud;
 
   @override
   State<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -107,12 +113,16 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                             size: 20,
                                             color: p.textMuted,
                                           ),
-                                          hint: wide ? 'Search projects' : 'Search',
+                                          hint: wide
+                                              ? 'Search projects'
+                                              : 'Search',
                                           onChanged: (v) =>
                                               setState(() => _q = v),
                                         ),
                                       ),
                                       const SizedBox(width: 8),
+                                      if (wide && widget.cloud != null)
+                                        CloudButton(sync: widget.cloud!),
                                       const ControlButton(),
                                       const GlassTuningButton(),
                                       if (widget.onCycleTheme != null)
@@ -139,7 +149,19 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                                // the header has no room for it on a phone
+                                if (!wide && widget.cloud != null)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: CloudButton(
+                                        sync: widget.cloud!,
+                                        labelled: true,
+                                      ),
+                                    ),
+                                  ),
+                                SizedBox(height: wide ? 12 : 6),
                                 Expanded(
                                   child:
                                       widget.library.entries.isEmpty &&
@@ -188,6 +210,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                                                   e: list[i],
                                                   stamp: widget.library.stamp,
                                                   library: widget.library,
+                                                  cloud: widget.cloud,
                                                   onOpen: () =>
                                                       widget.onOpen(list[i]),
                                                 ),
@@ -217,8 +240,10 @@ class _ProjectCard extends StatelessWidget {
     required this.stamp,
     required this.library,
     required this.onOpen,
+    this.cloud,
   });
   final ProjectInfo e;
+  final CloudSync? cloud;
   final int stamp;
   final ProjectLibrary library;
   final VoidCallback onOpen;
@@ -243,7 +268,12 @@ class _ProjectCard extends StatelessWidget {
           context: context,
           builder: (context) => GlassDialog(
             title: Text('Delete "${e.title}"?'),
-            content: const Text('The project will be deleted for good.'),
+            content: Text(
+              cloud?.connected ?? false
+                  ? 'It will also be deleted on your other devices. The bin '
+                        'of Google Drive keeps it for 30 days.'
+                  : 'The project will be deleted for good.',
+            ),
             actions: [
               GlassTextButton(
                 onPressed: () => Navigator.pop(context, false),

@@ -42,6 +42,9 @@ def spark(x, y, r=4):
     )
 
 
+CLOUD = "M7 19.2H17.4A4.1 4.1 0 0 0 18.2 11.1A6.3 6.3 0 0 0 6 9.9A4.7 4.7 0 0 0 7 19.2Z"
+
+
 def plus(x, y, r=2.75):
     return f"M{x - r} {y}H{x + r}M{x} {y - r}V{y + r}"
 
@@ -442,6 +445,10 @@ ICONS = {
     "fitView": ("Interface", "Fit to screen", [S(brackets(3, 21, 4.5)), F(rect(7, 8.2, 10, 7.6, 1.3))]),
     "zoomIn": ("Interface", "Zoom in", [S(circ(10.5, 10.5, 7)), S("M15.8 15.8L20.5 20.5", 2.6), S(plus(10.5, 10.5, 3))]),
     "zoomOut": ("Interface", "Zoom out", [S(circ(10.5, 10.5, 7)), S("M15.8 15.8L20.5 20.5", 2.6), S("M7.5 10.5H13.5")]),
+    "cloud": ("Interface", "Google Drive sync", [S(CLOUD)]),
+    "cloudDone": ("Interface", "Synced", [F(CLOUD), X("M8.6 13.4L11.2 16L15.6 11.2", 1.9)]),
+    "cloudSync": ("Interface", "Syncing", [S(CLOUD), S("M12 16V11.5", 1.7), F("M12 8.2L15 12H9Z")]),
+    "cloudOff": ("Interface", "Sync is off", [S(CLOUD), X("M4.5 3.5L20.5 20.5", 5), S("M4.5 3.5L20.5 20.5")]),
     "search": ("Interface", "Search", [S(circ(10.5, 10.5, 7)), S("M15.8 15.8L20.5 20.5", 2.6)]),
     "plus": ("Interface", "Add", [S(plus(12, 12, 7.5), 2.2)]),
     "minus": ("Interface", "Remove", [S("M4.5 12H19.5", 2.2)]),

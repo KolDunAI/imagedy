@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -9,6 +10,8 @@ import 'package:glass_ui/glass_ui.dart';
 
 import 'ai/edge_refiner.dart';
 import 'ai/lama_inpainter.dart';
+import 'cloud/cloud_dialog.dart';
+import 'cloud/cloud_sync.dart';
 import 'control/app_control.dart';
 import 'io/open_image.dart';
 import 'model/document.dart';
@@ -166,18 +169,33 @@ class _Home extends StatefulWidget {
 class _HomeState extends State<_Home> {
   final ProjectLibrary _library = ProjectLibrary();
   late final AppLifecycleListener _lifecycle;
+  late final CloudSync _cloud;
+  Timer? _cloudTimer;
+
+  /// Folder of the project in the editor.
+  String? _openDir;
+
+  /// The version from the cloud the user was told about.
+  String? _toldEtag;
   late final ControlHost _host = ControlHost(library: _library, open: _edit);
 
   @override
   void initState() {
     super.initState();
-    _library.refresh();
+    _cloud = CloudSync(settings: CloudSettings(), library: _library)
+      ..addListener(_onCloud);
+    _startCloud();
     AppControl.instance.attachHost(_host);
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         AppControl.instance.removeConnectionFile();
         return AppExitResponse.exit;
       },
+      onResume: () {
+        _foreground = true;
+        _cloud.syncNow(silent: _openDir != null).ignore();
+      },
+      onHide: () => _foreground = false,
     );
     // unpack the bundled AI models to files in the background (first run)
     LamaInpainter.store.downloaded();
@@ -188,8 +206,61 @@ class _HomeState extends State<_Home> {
   void dispose() {
     AppControl.instance.detachHost(_host);
     _lifecycle.dispose();
+    _cloudTimer?.cancel();
+    _cloud.dispose();
     _library.dispose();
     super.dispose();
+  }
+
+  bool _foreground = true;
+
+  Future<void> _startCloud() async {
+    final list = _library.refresh();
+    _cloud.settings = await CloudSettings.load();
+    await list;
+    if (!mounted) return;
+    _cloudTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_foreground) _cloud.syncNow(silent: true).ignore();
+    });
+    await _cloud.syncNow();
+  }
+
+  void _onCloud() {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    for (final n in _cloud.takeNotices()) {
+      messenger.showSnackBar(
+        glassSnackBar(n, duration: const Duration(seconds: 10)),
+      );
+    }
+    final o = _cloud.outdated, dir = _openDir;
+    if (o == null || dir == null || o.etag == _toldEtag) return;
+    if (ProjectLibrary.nameOf(dir) != o.name) return;
+    _toldEtag = o.etag;
+    messenger.showSnackBar(
+      cloudSnackBar(
+        o.conflict
+            ? 'This project was also edited on another device.'
+            : 'Another device has a newer version of this project.',
+        action: o.conflict ? 'Keep both' : 'Update',
+        onAction: () => _reopen(dir),
+      ),
+    );
+  }
+
+  /// Saves and closes the project, takes the version from the cloud and opens
+  /// it again. Edits made here become a separate project.
+  Future<void> _reopen(String dir) async {
+    if (_openDir != dir) return;
+    try {
+      await AppControl.instance.leaveEditor();
+      await _cloud.syncNow();
+      if (!mounted || _openDir != null) return;
+      final info = await peekProject(dir);
+      if (info != null) await _open(info);
+    } catch (e) {
+      _snack('Could not update the project: $e');
+    }
   }
 
   void _snack(String m) {
@@ -199,6 +270,8 @@ class _HomeState extends State<_Home> {
 
   Future<void> _edit(String dir, PhotoDocument doc) async {
     if (!mounted) return;
+    _library.hold(dir);
+    _openDir = dir;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (ctx) => EditorScreen(
@@ -211,7 +284,11 @@ class _HomeState extends State<_Home> {
         ),
       ),
     );
-    await _library.refresh();
+    if (_openDir == dir) _openDir = null;
+    _cloud.release(dir);
+    // the last save is already queued; this also takes what had to wait
+    _cloud.syncProject(ProjectLibrary.nameOf(dir)).ignore();
+    if (mounted) await _library.refresh();
   }
 
   Future<void> _new() async {
@@ -234,12 +311,18 @@ class _HomeState extends State<_Home> {
   }
 
   Future<void> _open(ProjectInfo e) async {
+    // the sync must not replace it between reading and opening
+    _library.hold(e.dir);
+    Future<void>? editing;
     try {
-      final doc = await loadProject(e.dir);
-      await _edit(e.dir, doc);
+      // _edit holds it at once, up to the end of the editing
+      editing = _edit(e.dir, await loadProject(e.dir));
     } catch (x) {
       _snack('Could not open the project: $x');
+    } finally {
+      _library.release(e.dir);
     }
+    await editing;
   }
 
   @override
@@ -249,5 +332,6 @@ class _HomeState extends State<_Home> {
     onImport: _import,
     onOpen: _open,
     onCycleTheme: widget.onCycleTheme,
+    cloud: _cloud,
   );
 }
