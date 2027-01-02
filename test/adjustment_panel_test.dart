@@ -7,6 +7,7 @@ import 'package:multiedy/main.dart';
 import 'package:multiedy/state/editor_controller.dart';
 import 'package:multiedy/ui/color_swatches.dart';
 import 'package:multiedy/ui/controls.dart';
+import 'package:multiedy/ui/solo.dart';
 
 Future<EditorController> _boot(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
@@ -59,7 +60,38 @@ void main() {
         await _settle(tester);
       }
 
-      await drag('Shadows');
+      // while a value is dragged the editor is not rebuilt, but the value
+      // above the picture follows; the end of the drag reaches everything
+      var told = 0;
+      void count() => told++;
+      await tester.ensureVisible(_slider('Shadows'));
+      final finger = await tester.startGesture(
+        tester.getCenter(_slider('Shadows')),
+      );
+      for (var i = 0; i < 5; i++) {
+        await finger.moveBy(const Offset(8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(c.liveEdit, isTrue);
+      c.addListener(count);
+      final before = a.tone.shadows;
+      await finger.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(a.tone.shadows, greaterThan(before));
+      expect(told, 0);
+      expect(
+        find.descendant(
+          of: find.byType(SoloValue),
+          matching: find.text(a.tone.shadows.toStringAsFixed(2)),
+        ),
+        findsOneWidget,
+      );
+      await finger.up();
+      await _settle(tester);
+      expect(told, greaterThan(0));
+      expect(c.liveEdit, isFalse);
+      c.removeListener(count);
+
       await drag('Highlights');
       expect(a.tone.shadows, greaterThan(0));
       expect(a.tone.highlights, greaterThan(0));

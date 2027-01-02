@@ -52,7 +52,8 @@ class CompositeFeed<T extends Object> extends ChangeNotifier {
   bool _exact = false;
 
   /// Starts a new picture when [image] is out of date and none is being
-  /// made. Call it on every change; listeners hear when one is ready.
+  /// made. Call it on every change, before [image] is read: it may already be
+  /// the new one. Otherwise listeners hear when it is ready.
   ///
   /// While [adjusting], an adjustment layer, is open, its changes are drawn
   /// by the graphics card at once, and the exact picture follows from the
@@ -70,6 +71,13 @@ class CompositeFeed<T extends Object> extends ChangeNotifier {
     _ready(ahead ? (doc, adjusting, content) : null);
     if (_busy || (_revision == revision && (live || !_reduced))) return;
     if (_gpu != null && _revision != revision) {
+      final now = _drawNow(_gpu!, doc);
+      if (now != null) {
+        _revision = revision;
+        _reduced = true; // the exact one is still to come
+        _put(now, null, key);
+        return;
+      }
       _busy = true;
       _draw(_gpu!, doc, revision, key);
       return;
@@ -99,6 +107,15 @@ class CompositeFeed<T extends Object> extends ChangeNotifier {
       gpu?.dispose();
     } else {
       _gpu = gpu;
+    }
+  }
+
+  ui.Image? _drawNow(AdjustmentGpu gpu, PhotoDocument doc) {
+    try {
+      return gpu.renderNow(doc);
+    } catch (e) {
+      debugPrint('Adjustment on the graphics card failed: $e');
+      return null;
     }
   }
 
@@ -192,6 +209,11 @@ class CompositeFeed<T extends Object> extends ChangeNotifier {
       next.dispose();
       return;
     }
+    _put(next, overlay, key);
+    notifyListeners();
+  }
+
+  void _put(ui.Image next, T? overlay, (PhotoDocument, int) key) {
     final old = _image;
     _image = next;
     _overlay = overlay;
@@ -200,7 +222,6 @@ class CompositeFeed<T extends Object> extends ChangeNotifier {
     if (old != null) {
       SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
     }
-    notifyListeners();
   }
 
   @override

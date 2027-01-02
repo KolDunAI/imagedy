@@ -230,6 +230,7 @@ void main() {
         adjusting: c.adjusting,
       );
       c.addListener(sync);
+      c.adjustValues.addListener(sync);
       feed.addListener(sync);
       Future<void> wait() =>
           Future<void>.delayed(const Duration(milliseconds: 700));
@@ -240,11 +241,12 @@ void main() {
       final layer = c.doc.layerById('a')!;
       c.editAdjustment(layer, (s) => s.tone.exposure = 0.1);
       var shown = 0;
-      void count() => shown++;
-      feed.addListener(count);
+      var last = feed.image;
       for (var i = 0; i < 10; i++) {
         c.editAdjustment(layer, (s) => s.tone.exposure = i / 10);
         await Future<void>.delayed(const Duration(milliseconds: 60));
+        if (!identical(feed.image, last)) shown++;
+        last = feed.image;
       }
       expect(shown, greaterThan(4));
       expect(feed.image!.width, w); // not reduced

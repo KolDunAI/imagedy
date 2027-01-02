@@ -917,8 +917,18 @@ class EditorController extends ChangeNotifier {
     fn(s);
     revision++;
     if (layer.id != _adjusting) contentRevision++;
-    notifyListeners();
+    if (_liveEdit && layer.id == _adjusting) {
+      _values.value++;
+    } else {
+      notifyListeners();
+    }
   }
+
+  /// New values of the [adjusting] layer while one is dragged. Only the
+  /// canvas and the open settings show them, so the rest of the editor is not
+  /// rebuilt; the controller itself notifies when the drag ends.
+  Listenable get adjustValues => _values;
+  final _values = ValueNotifier<int>(0);
 
   /// Like [revision], but does not count new values of the [adjusting]
   /// layer: everything else is as it was while this stays.
