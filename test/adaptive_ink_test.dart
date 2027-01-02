@@ -109,6 +109,30 @@ void main() {
     expect(_dark(t, 'A'), isFalse);
   });
 
+  testWidgets('the threshold slider decides when the glass turns dark', (
+    t,
+  ) async {
+    addTearDown(GlassTuning.instance.reset);
+    await t.pumpWidget(_app(GlassPalette.dark));
+    _backdrop(190, 190);
+    await t.pumpAndSettle();
+    expect(_dark(t, 'A'), isTrue);
+    // applied at once, without a new picture under the button
+    GlassTuning.instance[GlassParam.inkThreshold] = 90;
+    await t.pumpAndSettle();
+    expect(_dark(t, 'A'), isFalse);
+    GlassTuning.instance[GlassParam.inkThreshold] = 40;
+    await t.pumpAndSettle();
+    expect(_dark(t, 'A'), isTrue);
+    _backdrop(255, 0);
+    GlassTuning.instance[GlassParam.inkThreshold] = 100;
+    await t.pumpAndSettle();
+    expect((_dark(t, 'A'), _dark(t, 'B')), (false, false));
+    GlassTuning.instance[GlassParam.inkThreshold] = 0;
+    await t.pumpAndSettle();
+    expect((_dark(t, 'A'), _dark(t, 'B')), (true, true));
+  });
+
   test('near equal contrast does not flicker', () {
     final tie = [for (var l = 0.0; l <= 1; l += 0.01) l].where(
       (l) =>
