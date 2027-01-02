@@ -6,7 +6,9 @@ import 'package:image/image.dart' as img;
 import 'blend.dart';
 import 'selection.dart';
 
-/// A tone curve: control points in the unit square (x = input, y = output).
+/// A tone curve: control points in the unit square (x = input, y = output),
+/// joined by a smooth line that never leaves the range between two
+/// neighbouring points.
 /// Evaluated as a 256-entry LUT with piecewise-linear interpolation;
 /// missing endpoints are pinned to (0,0) and (1,1).
 class CurvesAdjustment {
@@ -46,32 +48,65 @@ class CurvesAdjustment {
     _ => CurvesAdjustment(),
   };
 
-  List<int> buildLut() {
+  /// The curve as a function of the input, both 0..1. The editor draws it
+  /// and [buildLut] applies it, so the line shown is the correction made.
+  ///
+  /// Monotone cubic interpolation (Fritsch–Butland slopes, as in PCHIP): a
+  /// plain cubic spline would swing past the points and invert tones.
+  double Function(double x) evaluator() {
     final pts = List<Offset>.of(points)..sort((a, b) => a.dx.compareTo(b.dx));
     if (pts.isEmpty || pts.first.dx > 0) pts.insert(0, const Offset(0, 0));
     if (pts.last.dx < 1) pts.add(const Offset(1, 1));
-    final lut = List<int>.filled(256, 0);
-    for (var i = 0; i < 256; i++) {
-      final x = i / 255;
-      double y;
-      if (x <= pts.first.dx) {
-        y = pts.first.dy;
-      } else if (x >= pts.last.dx) {
-        y = pts.last.dy;
-      } else {
-        y = 1;
-        for (var s = 0; s + 1 < pts.length; s++) {
-          final a = pts[s], b = pts[s + 1];
-          if (x >= a.dx && x <= b.dx) {
-            final t = b.dx == a.dx ? 0.0 : (x - a.dx) / (b.dx - a.dx);
-            y = a.dy + (b.dy - a.dy) * t;
-            break;
-          }
-        }
-      }
-      lut[i] = (y.clamp(0.0, 1.0) * 255).round();
+    // two points at one input: the later one wins
+    for (var i = pts.length - 2; i >= 0; i--) {
+      if (pts[i + 1].dx - pts[i].dx < 1e-6) pts.removeAt(i);
     }
-    return lut;
+    final n = pts.length;
+    if (n == 1) return (_) => pts.first.dy.clamp(0.0, 1.0);
+    final h = [for (var i = 0; i + 1 < n; i++) pts[i + 1].dx - pts[i].dx];
+    final d = [
+      for (var i = 0; i + 1 < n; i++) (pts[i + 1].dy - pts[i].dy) / h[i],
+    ];
+    final m = List<double>.filled(n, d.first);
+    if (n > 2) {
+      for (var i = 1; i + 1 < n; i++) {
+        final w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1];
+        m[i] = d[i - 1] * d[i] <= 0
+            ? 0
+            : (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+      }
+      m[0] = _endSlope(h[0], h[1], d[0], d[1]);
+      m[n - 1] = _endSlope(h[n - 2], h[n - 3], d[n - 2], d[n - 3]);
+    }
+    return (x) {
+      if (x <= pts.first.dx) return pts.first.dy.clamp(0.0, 1.0);
+      if (x >= pts.last.dx) return pts.last.dy.clamp(0.0, 1.0);
+      var s = 0;
+      while (x > pts[s + 1].dx) {
+        s++;
+      }
+      final t = (x - pts[s].dx) / h[s];
+      final t2 = t * t, t3 = t2 * t;
+      final y =
+          (2 * t3 - 3 * t2 + 1) * pts[s].dy +
+          (t3 - 2 * t2 + t) * h[s] * m[s] +
+          (3 * t2 - 2 * t3) * pts[s + 1].dy +
+          (t3 - t2) * h[s] * m[s + 1];
+      return y.clamp(0.0, 1.0);
+    };
+  }
+
+  /// Slope at an end from its two nearest segments, without overshoot.
+  static double _endSlope(double h0, double h1, double d0, double d1) {
+    final m = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+    if (m * d0 <= 0) return 0;
+    if (d0 * d1 <= 0 && m.abs() > 3 * d0.abs()) return 3 * d0;
+    return m;
+  }
+
+  List<int> buildLut() {
+    final y = evaluator();
+    return [for (var i = 0; i < 256; i++) (y(i / 255) * 255).round()];
   }
 }
 

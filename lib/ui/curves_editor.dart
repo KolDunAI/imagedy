@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/adjustments.dart';
@@ -139,16 +141,11 @@ class _CurvesEditorState extends State<CurvesEditor> {
         // вместе с контентом). Listener получает события мимо арены,
         // а родитель на время драга блокирует свой скролл
         // (onDragActiveChanged). Двойной тап остался на детекторе.
-        final p = GlassScope.paletteOf(context);
-        Widget curve({bool bare = false}) => CustomPaint(
+        Widget curve({bool bare = false}) => GlassCurve(
           size: size,
-          painter: _CurvesPainter(
-            widget.value.clone(),
-            _dragIndex,
-            p.textMuted,
-            p.accent,
-            bare: bare,
-          ),
+          curves: widget.value,
+          dragIndex: _dragIndex,
+          bare: bare,
         );
         return Listener(
           behavior: HitTestBehavior.opaque,
@@ -192,7 +189,7 @@ class _CurvesEditorState extends State<CurvesEditor> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned.fill(child: SoloShade(child: curve)),
+        Positioned.fill(child: curve),
         Positioned(
           left: (at.dx - width / 2).clamp(
             0.0,
@@ -209,87 +206,271 @@ class _CurvesEditorState extends State<CurvesEditor> {
   }
 }
 
-class _CurvesPainter extends CustomPainter {
-  _CurvesPainter(
-    this.curves,
-    this.dragIndex,
-    this.gridColor,
-    this.accent, {
+/// The curve as a tube of liquid glass with a glass drop on every point:
+/// the picture shows through both. [bare] leaves the grid out.
+class GlassCurve extends StatelessWidget {
+  const GlassCurve({
+    super.key,
+    required this.size,
+    required this.curves,
+    this.dragIndex = -1,
     this.bare = false,
   });
+
+  final Size size;
   final CurvesAdjustment curves;
   final int dragIndex;
-  final Color gridColor;
-  final Color accent;
-
-  /// Only the curve and its points.
   final bool bare;
+
+  static const _halfWidth = 4.5;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassScope.paletteOf(context);
+    final y = curves.evaluator();
+    final steps = math.max(48, (size.width / 3).round());
+    final line = [
+      for (var i = 0; i <= steps; i++)
+        Offset(i / steps * size.width, (1 - y(i / steps)) * size.height),
+    ];
+    final tube = _Tube(line, _halfWidth);
+    final drops = [
+      for (final (i, pt) in curves.points.indexed)
+        (
+          at: Offset(pt.dx * size.width, (1 - pt.dy) * size.height),
+          r: i == dragIndex ? 16.0 : 12.0,
+          active: i == dragIndex,
+        ),
+    ];
+    final circles = Path();
+    for (final d in drops) {
+      circles.addOval(Rect.fromCircle(center: d.at, radius: d.r));
+    }
+    // light mode has no backdrop effects at all
+    final plain = GlassScope.lightOf(context);
+    // one filter for the tube and one for all drops: a drop shows the tube
+    // under it
+    Widget glass(Path shape, CustomPainter painter) {
+      final body = CustomPaint(size: size, painter: painter);
+      return Positioned.fill(
+        child: ClipPath(
+          clipper: _PathClipper(shape),
+          child: plain ? body : BackdropFilter(filter: _lens, child: body),
+        ),
+      );
+    }
+
+    return SizedBox.fromSize(
+      size: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (!bare)
+            Positioned.fill(
+              child: CustomPaint(painter: _GridPainter(p.textMuted)),
+            ),
+          Positioned.fill(child: CustomPaint(painter: _Shade(tube.outline))),
+          glass(tube.outline, _TubePainter(tube, p.accent)),
+          Positioned.fill(child: CustomPaint(painter: _Shade(circles))),
+          glass(circles, _DropsPainter(drops, p.accent)),
+        ],
+      ),
+    );
+  }
+
+  /// Bends the picture inside the tube: a slightly softened copy of what
+  /// lies a little lower.
+  static final _lens = ui.ImageFilter.compose(
+    outer: ui.ImageFilter.matrix(
+      (Matrix4.identity()..setTranslationRaw(0, -7, 0)).storage,
+    ),
+    inner: ui.ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2),
+  );
+}
+
+typedef _Drop = ({Offset at, double r, bool active});
+
+/// Outline of a tube around [line].
+class _Tube {
+  _Tube(this.line, double r) {
+    final n = line.length;
+    for (var i = 0; i < n; i++) {
+      final t = line[math.min(i + 1, n - 1)] - line[math.max(i - 1, 0)];
+      final normal = Offset(t.dy, -t.dx) / t.distance;
+      upper.add(line[i] + normal * r);
+      lower.add(line[i] - normal * r);
+    }
+    outline = Path()..addPolygon([...upper, ...lower.reversed], true);
+  }
+
+  final List<Offset> line;
+  final upper = <Offset>[];
+  final lower = <Offset>[];
+  late final Path outline;
+}
+
+class _PathClipper extends CustomClipper<Path> {
+  const _PathClipper(this.path);
+  final Path path;
+
+  @override
+  Path getClip(Size size) => path;
+
+  @override
+  bool shouldReclip(_PathClipper old) => old.path != path;
+}
+
+/// Shadow of a glass [shape], only around it: under the glass it would look
+/// dirty. It also keeps clear glass visible on a white picture.
+class _Shade extends CustomPainter {
+  const _Shade(this.shape);
+  final Path shape;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..save()
+    ..clipPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect((Offset.zero & size).inflate(32)),
+        shape,
+      ),
+    )
+    ..drawPath(
+      shape.shift(const Offset(0, 1.5)),
+      Paint()
+        ..color = const Color(0x80000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    )
+    ..restore();
+
+  @override
+  bool shouldRepaint(_Shade old) => old.shape != shape;
+}
+
+class _GridPainter extends CustomPainter {
+  const _GridPainter(this.color);
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!bare) _paintGrid(canvas, size);
-    // Curve from LUT.
-    final lut = curves.buildLut();
-    final path = Path();
-    for (var i = 0; i < 256; i++) {
-      final x = i / 255 * size.width;
-      final y = (1 - lut[i] / 255) * size.height;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..color = accent,
-    );
-    // Points.
-    for (var i = 0; i < curves.points.length; i++) {
-      final pt = curves.points[i];
-      final c = Offset(pt.dx * size.width, (1 - pt.dy) * size.height);
-      canvas.drawCircle(
-        c,
-        i == dragIndex ? 11 : 9,
-        Paint()..color = i == dragIndex ? accent : Colors.white,
-      );
-      canvas.drawCircle(
-        c,
-        i == dragIndex ? 11 : 9,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = accent,
-      );
-    }
-  }
-
-  void _paintGrid(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = gridColor.withValues(alpha: 0.25)
+    final grid = Paint()
+      ..color = color.withValues(alpha: 0.25)
       ..strokeWidth = 1;
     for (var i = 1; i < 4; i++) {
       final x = size.width * i / 4;
       final y = size.height * i / 4;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
-    final border = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = gridColor.withValues(alpha: 0.6)
-      ..strokeWidth = 1.5;
-    canvas.drawRect(Offset.zero & size, border);
-    // Diagonal reference.
-    final diag = Paint()
-      ..color = gridColor.withValues(alpha: 0.35)
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset.zero, Offset(size.width, size.height), diag);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = color.withValues(alpha: 0.6)
+        ..strokeWidth = 1.5,
+    );
+    // "no change" reference
+    canvas.drawLine(
+      Offset(0, size.height),
+      Offset(size.width, 0),
+      Paint()
+        ..color = color.withValues(alpha: 0.35)
+        ..strokeWidth = 1,
+    );
   }
 
   @override
-  bool shouldRepaint(_CurvesPainter old) =>
-      old.curves != curves || old.dragIndex != dragIndex;
+  bool shouldRepaint(_GridPainter old) => old.color != color;
+}
+
+/// The glass itself: a faint tint, a bright upper edge, a darker lower one.
+class _TubePainter extends CustomPainter {
+  const _TubePainter(this.tube, this.accent);
+  final _Tube tube;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      tube.outline,
+      Paint()
+        ..color = Color.alphaBlend(
+          Colors.white.withValues(alpha: 0.10),
+          accent.withValues(alpha: 0.10),
+        ),
+    );
+    Paint edge(Color color, double width) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = width
+      ..color = color;
+    final upper = Path()..addPolygon(tube.upper, false);
+    final lower = Path()..addPolygon(tube.lower, false);
+    canvas
+      ..drawPath(lower, edge(const Color(0x1F000000), 4))
+      ..drawPath(lower, edge(const Color(0x8CFFFFFF), 1.4))
+      ..drawPath(upper, edge(const Color(0x2EFFFFFF), 5))
+      ..drawPath(upper, edge(const Color(0xF2FFFFFF), 2));
+  }
+
+  @override
+  bool shouldRepaint(_TubePainter old) =>
+      old.tube != tube || old.accent != accent;
+}
+
+/// Glass drops on the points: clear, with a glint on two opposite sides;
+/// the dragged one is larger and tinted.
+class _DropsPainter extends CustomPainter {
+  const _DropsPainter(this.drops, this.accent);
+  final List<_Drop> drops;
+  final Color accent;
+
+  static const _glint = SweepGradient(
+    // starts at the right, goes clockwise: brightest at the upper left
+    colors: [
+      Color(0x59FFFFFF),
+      Color(0xCCFFFFFF),
+      Color(0x59FFFFFF),
+      Color(0xFFFFFFFF),
+      Color(0x59FFFFFF),
+    ],
+    stops: [0, 0.125, 0.35, 0.625, 1],
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final d in drops) {
+      final box = Rect.fromCircle(center: d.at, radius: d.r);
+      canvas
+        ..drawOval(
+          box,
+          Paint()
+            ..color = d.active
+                ? accent.withValues(alpha: 0.4)
+                : Colors.white.withValues(alpha: 0.16),
+        )
+        // soft light along the edge: the glass is thicker there
+        ..drawCircle(
+          d.at,
+          d.r - 2,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4
+            ..color = const Color(0x24FFFFFF),
+        )
+        ..drawCircle(
+          d.at,
+          d.r - 0.9,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8
+            ..shader = _glint.createShader(box),
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DropsPainter old) =>
+      !listEquals(old.drops, drops) || old.accent != accent;
 }

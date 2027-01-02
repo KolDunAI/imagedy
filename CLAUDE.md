@@ -167,7 +167,9 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             of Icons; a new icon is drawn in tool/icons/icons.py
                             and built with tool/icons/build.py (the file says how)
     color_picker.dart       HSV picker panel; controls.dart (sliders/dropdowns)
-    curves_editor.dart      Interactive curve editor widget
+    curves_editor.dart      Interactive curve editor; GlassCurve draws the line as
+                            a glass tube with glass drops, from the same smooth
+                            CurvesAdjustment.evaluator() that the LUT uses
 ```
 
 Key invariants:

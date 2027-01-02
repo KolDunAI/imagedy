@@ -217,6 +217,40 @@ void main() {
       expect(lv.map(125), inInclusiveRange(124, 128));
     });
 
+    test('curve is smooth, passes its points and does not overshoot', () {
+      final c = CurvesAdjustment(const [
+        Offset(0, 0),
+        Offset(0.25, 0.6),
+        Offset(0.6, 0.65),
+        Offset(1, 1),
+      ]);
+      final y = c.evaluator();
+      for (final p in c.points) {
+        expect(y(p.dx), closeTo(p.dy, 1e-9));
+      }
+      // no corner: the slope is the same on both sides of a point
+      const e = 1e-5;
+      for (final x in [0.25, 0.6]) {
+        final left = (y(x) - y(x - e)) / e, right = (y(x + e) - y(x)) / e;
+        expect(left, closeTo(right, 0.01));
+      }
+      final lut = c.buildLut();
+      for (var i = 1; i < 256; i++) {
+        expect(lut[i], greaterThanOrEqualTo(lut[i - 1]));
+      }
+      // it bends between points instead of going straight
+      expect(y(0.125), greaterThan(0.33));
+      // a peak stays the highest place
+      final peak = CurvesAdjustment(const [
+        Offset(0, 0),
+        Offset(0.5, 0.8),
+        Offset(1, 0.2),
+      ]).evaluator();
+      for (var i = 0; i <= 100; i++) {
+        expect(peak(i / 100), lessThanOrEqualTo(0.8 + 1e-9));
+      }
+    });
+
     test('identity curves lut is identity', () {
       final lut = CurvesAdjustment().buildLut();
       for (var i = 0; i < 256; i++) {
