@@ -230,6 +230,26 @@ void main() {
       ToolbarPrefs.instance.reset();
     });
 
+    testWidgets('$label: hold a tool, slide to another, let go', (
+      tester,
+    ) async {
+      ToolbarPrefs.instance.reset();
+      await _boot(tester, size);
+      await openTools(tester);
+      Offset at(String tool) =>
+          tester.getCenter(find.byKey(ValueKey('menu.$tool')));
+      final g = await tester.startGesture(at('Move / Pan'));
+      await tester.pump(const Duration(milliseconds: 250));
+      await g.moveTo(at('Crop') - const Offset(5, 0));
+      await tester.pump();
+      await g.moveTo(at('Crop'));
+      await tester.pump();
+      await g.up();
+      await _settle(tester);
+      expect(_menuTool(tester), ToolType.crop);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('$label: every tools entry has its own icon', (tester) async {
       ToolbarPrefs.instance.reset();
       await _boot(tester, size);
