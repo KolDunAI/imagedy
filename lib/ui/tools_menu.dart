@@ -597,6 +597,7 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
     );
     return _PanelCard(
       radius: 18,
+      axis: Axis.horizontal,
       child: Listener(
         onPointerSignal: _onSignal,
         child: SizedBox(
@@ -669,6 +670,7 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
     List<_Group> groups,
   ) => _PanelCard(
     radius: Dims.cardRadius,
+    axis: Axis.vertical,
     child: SizedBox(
       height: widget.sheetHeight,
       child: MeltEdges(
@@ -722,8 +724,15 @@ class ToolsPanelMotion extends InheritedWidget {
 
 /// The glass of the panel, see [ToolsPanelMotion].
 class _PanelCard extends StatelessWidget {
-  const _PanelCard({required this.radius, required this.child});
+  const _PanelCard({
+    required this.radius,
+    required this.axis,
+    required this.child,
+  });
   final double radius;
+
+  /// The way the panel scrolls.
+  final Axis axis;
   final Widget child;
 
   @override
@@ -740,7 +749,8 @@ class _PanelCard extends StatelessWidget {
         // the rounded corners cut the foot of a button melting into the edge
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius),
-          child: child,
+          // press a button, slide to another, let go: that one works
+          child: SlideSelect(axis: axis, child: child),
         ),
       ),
       builder: (context, child) => GlassCard(
