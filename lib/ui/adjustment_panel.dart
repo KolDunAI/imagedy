@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/adjustments.dart';
@@ -90,7 +91,20 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
       c.editAdjustment(layer, fn);
 
   @override
+  void initState() {
+    super.initState();
+    final c = this.c, id = widget.layer.id;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) c.adjusting = id;
+    });
+  }
+
+  @override
   void dispose() {
+    final c = this.c, id = widget.layer.id;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (c.adjusting == id) c.adjusting = null;
+    });
     _picker?.remove();
     super.dispose();
   }

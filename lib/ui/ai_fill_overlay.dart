@@ -116,7 +116,7 @@ class _AiFillOverlayState extends State<AiFillOverlay>
 
 class _AiFillPainter extends CustomPainter {
   _AiFillPainter(this.c, this.anim, this.mask, this.bounds, this.color)
-    : super(repaint: Listenable.merge([c, anim]));
+    : super(repaint: Listenable.merge([c, c.view, anim]));
 
   final EditorController c;
   final Animation<double> anim;

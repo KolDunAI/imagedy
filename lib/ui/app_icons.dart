@@ -530,4 +530,13 @@ abstract final class AppIcons {
 
   /// Glass settings.
   static const glass = IconData(0xebaa, fontFamily: _font);
+
+  /// Tools.
+  static const tools = IconData(0xebb4, fontFamily: _font);
+
+  /// Pin.
+  static const pin = IconData(0xebb5, fontFamily: _font);
+
+  /// Pinned.
+  static const pinned = IconData(0xebb6, fontFamily: _font);
 }

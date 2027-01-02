@@ -542,6 +542,7 @@ class EditorController extends ChangeNotifier {
 
   void _touch() {
     revision++;
+    contentRevision++;
     notifyListeners();
   }
 
@@ -914,7 +915,24 @@ class EditorController extends ChangeNotifier {
       _adjustEditKey = layer.id;
     }
     fn(s);
-    _touch();
+    revision++;
+    if (layer.id != _adjusting) contentRevision++;
+    notifyListeners();
+  }
+
+  /// Like [revision], but does not count new values of the [adjusting]
+  /// layer: everything else is as it was while this stays.
+  int contentRevision = 0;
+
+  /// Id of the adjustment layer whose settings are open: the canvas gets
+  /// ready to show its changes at once.
+  String? get adjusting => _adjusting;
+  String? _adjusting;
+
+  set adjusting(String? id) {
+    if (_disposed || _adjusting == id) return;
+    _adjusting = id;
+    notifyListeners();
   }
 
   /// A slider or curve is being dragged: the canvas may show a quicker,
@@ -1233,7 +1251,11 @@ class EditorController extends ChangeNotifier {
   /// Can the active layer be deleted (the document keeps ≥ 1 pixel layer).
   bool get canDeleteActive {
     final layer = activeLayer;
-    if (layer == null) return false;
+    return layer != null && canDeleteLayer(layer);
+  }
+
+  /// Something with pixels stays when [layer] alone is deleted.
+  bool canDeleteLayer(PhotoLayer layer) {
     final ids = layer.selfAndDescendants.map((l) => l.id).toSet();
     return doc.allLayers.any((l) => !ids.contains(l.id) && l.hasPixels);
   }
@@ -1260,6 +1282,14 @@ class EditorController extends ChangeNotifier {
   /// Move the active layer one step up (+1) or down (−1) in the stack,
   /// Photoshop-style: stepping onto a group enters it, stepping past the
   /// top/bottom of a group leaves it.
+  /// Is there a place for [layer] one step up (1) or down (-1)?
+  bool canMoveLayer(PhotoLayer layer, int direction) {
+    final pos = doc.positionOf(layer.id);
+    if (pos == null) return false;
+    return doc.parentOf(layer.id) != null ||
+        (direction > 0 ? pos.$2 < pos.$1.length - 1 : pos.$2 > 0);
+  }
+
   void moveActiveLayer(int direction) {
     final pos = doc.positionOf(activeLayerId);
     if (pos == null || direction == 0) return;
@@ -1344,8 +1374,10 @@ class EditorController extends ChangeNotifier {
     return true;
   }
 
-  bool get canMergeActiveDown {
-    final pos = doc.positionOf(activeLayerId);
+  bool get canMergeActiveDown => canMergeLayerDown(activeLayerId);
+
+  bool canMergeLayerDown(String id) {
+    final pos = doc.positionOf(id);
     return pos != null && canMergeDownIn(pos.$1, pos.$2);
   }
 
@@ -1392,9 +1424,15 @@ class EditorController extends ChangeNotifier {
   /// changed without a pixel edit.
   void notifyLayerPropertyChanged() => _touch();
 
+  /// What only the canvas shows: pan, zoom and the transform frame during a
+  /// drag. Listeners of the controller rebuild the whole editor, so these
+  /// changes, which come with every move of the finger, go here instead.
+  Listenable get view => _view;
+  final _view = ValueNotifier<int>(0);
+
   /// Notify view-only changes (pan/zoom) without bumping [revision], so
   /// the cached composite image is reused.
-  void pingView() => notifyListeners();
+  void pingView() => _view.value++;
 
   /// Public repaint ping for tool-setting changes made by panels.
   void poke() => notifyListeners();
@@ -1996,8 +2034,13 @@ class EditorController extends ChangeNotifier {
 
   void setTransformQuad(List<Offset> q) {
     if (!transformActive || q.length != 4) return;
+    final was = transformChanged;
     transformQuad = q;
-    notifyListeners();
+    if (was == transformChanged) {
+      pingView();
+    } else {
+      notifyListeners();
+    }
   }
 
   /// A drag ends: put the pixels into the layer where the frame is now.
@@ -3017,7 +3060,7 @@ class EditorController extends ChangeNotifier {
       viewport.left + (viewport.width - doc.width * viewScale) / 2,
       viewport.top + (viewport.height - doc.height * viewScale) / 2,
     );
-    notifyListeners();
+    pingView();
   }
 
   // --- AI fill (LaMa inpainting) -------------------------------------------
@@ -3408,6 +3451,7 @@ class EditorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _view.dispose();
     _refiner.dispose();
     _inpainter.dispose();
     _segmenter.dispose();

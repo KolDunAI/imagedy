@@ -173,5 +173,8 @@
  "cloud": 60331,
  "cloudDone": 60332,
  "cloudSync": 60333,
- "cloudOff": 60334
+ "cloudOff": 60334,
+ "tools": 60340,
+ "pin": 60341,
+ "pinned": 60342
 }
