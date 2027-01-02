@@ -476,6 +476,7 @@ class LayerDockState extends State<LayerDock> {
             tint: active ? p.accent : null,
             presence: (t * 2).clamp(0.0, 1.0),
             child: ClipRect(
+              clipper: const _RowClip(),
               child: w < 100
                   ? Align(alignment: Alignment.centerRight, child: thumb)
                   : row,
@@ -1231,6 +1232,19 @@ class _LayerDrag {
   final Set<String> taken;
   final Offset at;
   final _DropTarget? target;
+}
+
+/// Cuts a row that is still narrow on its left only: the halo of the
+/// thumbnail needs room on the other sides.
+class _RowClip extends CustomClipper<Rect> {
+  const _RowClip();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, -16, size.width + 16, size.height + 16);
+
+  @override
+  bool shouldReclip(_RowClip old) => false;
 }
 
 /// The layer's name as a text field: Enter or a tap elsewhere applies it,

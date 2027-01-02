@@ -96,7 +96,7 @@ class ColorSwatches extends StatelessWidget {
             child: _MiniButton(
               tooltip: 'Swap colours',
               onTap: c.swapColors,
-              child: Icon(AppIcons.swap, size: 15, color: p.text),
+              child: const Icon(AppIcons.swap, size: 15),
             ),
           ),
           // Reset to black / white (D).
@@ -169,14 +169,14 @@ class _MiniButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        canRequestFocus: false,
-        customBorder: const CircleBorder(),
+      // its own glass: the arrows stay readable over any picture
+      child: GlassTile(
+        radius: 11,
+        strength: 0.8,
+        enabled: onTap != null,
         onTap: onTap,
-        child: Opacity(
-          opacity: onTap == null ? 0.45 : 1,
-          child: Padding(padding: const EdgeInsets.all(3), child: child),
-        ),
+        padding: const EdgeInsets.all(3),
+        child: child,
       ),
     );
   }
