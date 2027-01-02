@@ -1,12 +1,21 @@
+import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glass_ui/glass_ui.dart' show GlassButton, GlassSwitch;
+import 'package:glass_ui/glass_ui.dart'
+    show BackdropLuminance, GlassButton, GlassSwitch;
 import 'package:material_ui/material_ui.dart'
-    show Element, IconData, Scrollable, ScrollableState, Tooltip, ValueKey;
+    show
+        Element,
+        IconData,
+        Scrollable,
+        ScrollableState,
+        Text,
+        Tooltip,
+        ValueKey;
 import 'package:multiedy/main.dart';
 import 'package:multiedy/ui/adjustment_panel.dart';
 import 'package:multiedy/ui/color_swatches.dart';
@@ -247,6 +256,34 @@ void main() {
       await g.up();
       await _settle(tester);
       expect(_menuTool(tester), ToolType.crop);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$label: names of the tool groups follow the picture', (
+      tester,
+    ) async {
+      ToolbarPrefs.instance.reset();
+      await _boot(tester, size);
+      await openTools(tester);
+      final name = find.descendant(
+        of: find.byType(ToolsMenuBar),
+        matching: find.text(size.width < 600 ? 'Brush' : 'BRUSH'),
+      );
+      void backdrop(int v) => BackdropLuminance.instance.debugSet(
+        Uint8List.fromList([v, v, v, 255]),
+        1,
+        1,
+        Offset.zero & size,
+      );
+      addTearDown(BackdropLuminance.instance.debugClear);
+      double ink() =>
+          tester.widget<Text>(name).style!.color!.computeLuminance();
+      backdrop(255);
+      await _settle(tester);
+      expect(ink(), lessThan(0.1));
+      backdrop(0);
+      await _settle(tester);
+      expect(ink(), greaterThan(0.7));
       expect(tester.takeException(), isNull);
     });
 
