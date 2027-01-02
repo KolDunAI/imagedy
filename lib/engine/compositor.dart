@@ -165,6 +165,9 @@ void _applyMaskToAlpha(Uint8List buf, Float32List? mask) {
   }
 }
 
+/// Colours remembered by [applyAdjustmentLayer], a power of two.
+const _kept = 1 << 16;
+
 /// Recolour [buf] in place with [layer]'s adjustment settings. Alpha is
 /// never changed. Strength per pixel = layer opacity × mask; the layer's
 /// blend mode decides how the corrected colour mixes with the original.
@@ -179,31 +182,26 @@ void applyAdjustmentLayer(
   final opacity = layer.opacity.clamp(0.0, 1.0);
   if (opacity <= 0) return;
   final mask = maskFactors(layer, width, height);
-  final lut = s.buildChannelLut();
-  final steps = s.buildColorSteps();
+  final map = s.buildMap();
   final mode = layer.blend;
   final n = buf.length;
+  // Photos repeat their colours: each one is worked out once and kept until
+  // another colour takes its place. 0 = empty, else 1 + colour.
+  final keys = Uint32List(_kept), values = Uint32List(_kept);
   for (var i = 0, p = 0; i < n; i += 4, p++) {
     final a = buf[i + 3];
     if (a == 0) continue;
     final m = mask == null ? 1.0 : mask[p];
     if (m <= 0) continue;
-    var r = buf[i], g = buf[i + 1], b = buf[i + 2];
-    final or = r, og = g, ob = b;
-    if (steps.isNotEmpty) {
-      var t = (r: r, g: g, b: b, a: 255);
-      for (final step in steps) {
-        t = step(t);
-      }
-      r = t.r;
-      g = t.g;
-      b = t.b;
+    final or = buf[i], og = buf[i + 1], ob = buf[i + 2];
+    final color = or << 16 | og << 8 | ob;
+    final slot = (color ^ color >> 9) & (_kept - 1);
+    if (keys[slot] != color + 1) {
+      keys[slot] = color + 1;
+      values[slot] = map(or, og, ob);
     }
-    if (lut != null) {
-      r = lut[r];
-      g = lut[g];
-      b = lut[b];
-    }
+    final to = values[slot];
+    final r = to >> 16, g = (to >> 8) & 255, b = to & 255;
     if (mode == BlendMode.normal) {
       final t = opacity * m;
       buf[i] = (or + (r - or) * t).round();

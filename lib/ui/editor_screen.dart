@@ -1918,6 +1918,8 @@ class _EditorScreenState extends State<EditorScreen> {
                             c.doc,
                             c.revision,
                             live: c.liveEdit,
+                            content: c.contentRevision,
+                            adjusting: c.adjusting,
                             overlay: c.transformLifted
                                 ? _transformOverlay
                                 : null,

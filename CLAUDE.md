@@ -176,7 +176,15 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             dimming (adjustment, layer style)
     composite_feed.dart     Canvas picture: one at a time, every finished one
                             is shown; smaller while EditorController.liveEdit
-                            (engine/preview.dart), full size on release
+                            (engine/preview.dart), full size on release.
+                            Open adjustment layer (EditorController.adjusting):
+                            drawn on the GPU, exact picture follows
+    adjustment_gpu.dart     That GPU path: shaders/adjust.frag applies the whole
+                            layer as a 33³ colour table over images uploaded
+                            once; engine/adjust_plan.dart splits the stack or
+                            says null (blend modes above, faded group) = the
+                            compositor does it; engine/parallel.dart composites
+                            in strips on several isolates
     adjustment_panel.dart   Adjustment-layer properties (Tone/Colors/Grading/
                             Levels/Curves), opened from the layer controls ("Adjustment…").
                             Colors edits whole groups of similar colours; the
@@ -200,6 +208,7 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
 Key invariants:
 
 - **Pixels live in `package:image` `img.Image` RGBA buffers.** Every layer is a full-canvas buffer (no offsets) — selection/copy/cut math assumes same-size masks. Composite is recomputed from `EditorController.revision` and cached as a `dart:ui` image in `CompositeFeed`; during a brush stroke the canvas painter draws a preview overlay and the layer is only stamped on pointer-up (`commitBrushStroke`).
+- **Adjustment colours have one source:** `AdjustmentSettings.buildMap()`; the GPU table is made from it, so a new correction needs no shader work. Change settings of a layer through `editAdjustment`; any other change must go through `_touch` (`contentRevision`), or the GPU keeps old layers.
 - **History = deep-cloned document snapshots** taken *before* destructive ops (`pushHistory()`), capped at 15. Any new destructive op must push first.
 - **Canvas input** is a raw `Listener` (not gesture recognizers) supporting touch/mouse/stylus simultaneously: two pointers = pinch/pan (cancels stroke), stylus hover/down enables palm rejection for finger drawing (design §7), wheel = zoom, middle/right-drag = pan. Coordinates go through `viewScale`/`viewOffset` in the controller.
 - **Few draw calls on the canvas:** the whole painter is replayed by the graphics card on every frame, even when only the pointer moves. Never draw a grid or an outline with a call per cell or pixel (8000 rectangles of the checkerboard cost 65 ms a frame on Windows): `paintCheckerboard` (`lib/ui/checkerboard.dart`), `drawRawPoints`, one path. No timer may ask for frames when nothing on the screen changes.
