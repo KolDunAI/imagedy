@@ -206,8 +206,8 @@ class _CurvesEditorState extends State<CurvesEditor> {
   }
 }
 
-/// The curve as a tube of liquid glass with a glass drop on every point:
-/// the picture shows through both. [bare] leaves the grid out.
+/// The curve as a thin glowing white line with a drop of liquid glass on
+/// every point. [bare] leaves the grid out.
 class GlassCurve extends StatelessWidget {
   const GlassCurve({
     super.key,
@@ -222,8 +222,6 @@ class GlassCurve extends StatelessWidget {
   final int dragIndex;
   final bool bare;
 
-  static const _halfWidth = 4.5;
-
   @override
   Widget build(BuildContext context) {
     final p = GlassScope.paletteOf(context);
@@ -233,7 +231,7 @@ class GlassCurve extends StatelessWidget {
       for (var i = 0; i <= steps; i++)
         Offset(i / steps * size.width, (1 - y(i / steps)) * size.height),
     ];
-    final tube = _Tube(line, _halfWidth);
+    final path = Path()..addPolygon(line, false);
     final drops = [
       for (final (i, pt) in curves.points.indexed)
         (
@@ -248,17 +246,10 @@ class GlassCurve extends StatelessWidget {
     }
     // light mode has no backdrop effects at all
     final plain = GlassScope.lightOf(context);
-    // one filter for the tube and one for all drops: a drop shows the tube
-    // under it
-    Widget glass(Path shape, CustomPainter painter) {
-      final body = CustomPaint(size: size, painter: painter);
-      return Positioned.fill(
-        child: ClipPath(
-          clipper: _PathClipper(shape),
-          child: plain ? body : BackdropFilter(filter: _lens, child: body),
-        ),
-      );
-    }
+    final body = CustomPaint(
+      size: size,
+      painter: _DropsPainter(drops, p.accent),
+    );
 
     return SizedBox.fromSize(
       size: size,
@@ -269,16 +260,21 @@ class GlassCurve extends StatelessWidget {
             Positioned.fill(
               child: CustomPaint(painter: _GridPainter(p.textMuted)),
             ),
-          Positioned.fill(child: CustomPaint(painter: _Shade(tube.outline))),
-          glass(tube.outline, _TubePainter(tube, p.accent)),
+          Positioned.fill(child: CustomPaint(painter: _LinePainter(path))),
           Positioned.fill(child: CustomPaint(painter: _Shade(circles))),
-          glass(circles, _DropsPainter(drops, p.accent)),
+          // one filter for all drops: they show the line under them
+          Positioned.fill(
+            child: ClipPath(
+              clipper: _PathClipper(circles),
+              child: plain ? body : BackdropFilter(filter: _lens, child: body),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  /// Bends the picture inside the tube: a slightly softened copy of what
+  /// Bends the picture inside a drop: a slightly softened copy of what
   /// lies a little lower.
   static final _lens = ui.ImageFilter.compose(
     outer: ui.ImageFilter.matrix(
@@ -289,25 +285,6 @@ class GlassCurve extends StatelessWidget {
 }
 
 typedef _Drop = ({Offset at, double r, bool active});
-
-/// Outline of a tube around [line].
-class _Tube {
-  _Tube(this.line, double r) {
-    final n = line.length;
-    for (var i = 0; i < n; i++) {
-      final t = line[math.min(i + 1, n - 1)] - line[math.max(i - 1, 0)];
-      final normal = Offset(t.dy, -t.dx) / t.distance;
-      upper.add(line[i] + normal * r);
-      lower.add(line[i] - normal * r);
-    }
-    outline = Path()..addPolygon([...upper, ...lower.reversed], true);
-  }
-
-  final List<Offset> line;
-  final upper = <Offset>[];
-  final lower = <Offset>[];
-  late final Path outline;
-}
 
 class _PathClipper extends CustomClipper<Path> {
   const _PathClipper(this.path);
@@ -384,39 +361,30 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter old) => old.color != color;
 }
 
-/// The glass itself: a faint tint, a bright upper edge, a darker lower one.
-class _TubePainter extends CustomPainter {
-  const _TubePainter(this.tube, this.accent);
-  final _Tube tube;
-  final Color accent;
+/// A thin white line with a white glow. The wide dark haze below it is seen
+/// only on a light picture, where white alone would be lost.
+class _LinePainter extends CustomPainter {
+  const _LinePainter(this.line);
+  final Path line;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawPath(
-      tube.outline,
-      Paint()
-        ..color = Color.alphaBlend(
-          Colors.white.withValues(alpha: 0.10),
-          accent.withValues(alpha: 0.10),
-        ),
-    );
-    Paint edge(Color color, double width) => Paint()
+    Paint stroke(Color color, double width, [double blur = 0]) => Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
       ..strokeWidth = width
-      ..color = color;
-    final upper = Path()..addPolygon(tube.upper, false);
-    final lower = Path()..addPolygon(tube.lower, false);
+      ..color = color
+      ..maskFilter = blur == 0 ? null : MaskFilter.blur(BlurStyle.normal, blur);
     canvas
-      ..drawPath(lower, edge(const Color(0x1F000000), 4))
-      ..drawPath(lower, edge(const Color(0x8CFFFFFF), 1.4))
-      ..drawPath(upper, edge(const Color(0x2EFFFFFF), 5))
-      ..drawPath(upper, edge(const Color(0xF2FFFFFF), 2));
+      ..drawPath(line, stroke(const Color(0x73000000), 9, 5))
+      ..drawPath(line, stroke(const Color(0x8CFFFFFF), 7, 5))
+      ..drawPath(line, stroke(const Color(0xB3FFFFFF), 3, 1.5))
+      ..drawPath(line, stroke(Colors.white, 1.6));
   }
 
   @override
-  bool shouldRepaint(_TubePainter old) =>
-      old.tube != tube || old.accent != accent;
+  bool shouldRepaint(_LinePainter old) => old.line != line;
 }
 
 /// Glass drops on the points: clear, with a glint on two opposite sides;
