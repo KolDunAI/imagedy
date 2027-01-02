@@ -21,6 +21,7 @@ import '../state/editor_controller.dart';
 import 'package:glass_ui/glass_ui.dart';
 
 import 'adjustment_panel.dart';
+import 'checkerboard.dart';
 import 'controls.dart';
 import 'layer_style_dialog.dart';
 import 'solo.dart';
@@ -1421,17 +1422,13 @@ class ThumbPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const cell = 6.0;
-    final light = Paint()..color = const Color(0xFFB8BDC4);
-    final dark = Paint()..color = const Color(0xFF8E939B);
-    for (var y = 0; y < size.height / cell; y++) {
-      for (var x = 0; x < size.width / cell; x++) {
-        canvas.drawRect(
-          Rect.fromLTWH(x * cell, y * cell, cell, cell),
-          (x + y).isEven ? light : dark,
-        );
-      }
-    }
+    paintCheckerboard(
+      canvas,
+      Offset.zero & size,
+      cell: 6,
+      light: const Color(0xFFB8BDC4),
+      dark: const Color(0xFF8E939B),
+    );
     final im = image;
     if (im != null) {
       canvas.drawImageRect(

@@ -11,6 +11,7 @@ import '../state/editor_controller.dart';
 
 import 'package:glass_ui/glass_ui.dart';
 
+import 'checkerboard.dart';
 import 'controls.dart';
 import 'app_icons.dart';
 import 'tools_menu.dart' show transformModes;
@@ -1086,15 +1087,13 @@ class GradientSwatchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const cell = 5.0;
-    final light = Paint()..color = const Color(0xFFD5D9DE);
-    final dark = Paint()..color = const Color(0xFFA9AFB7);
-    for (var y = 0.0; y < size.height; y += cell) {
-      for (var x = 0.0; x < size.width; x += cell) {
-        final even = ((x / cell).floor() + (y / cell).floor()).isEven;
-        canvas.drawRect(Rect.fromLTWH(x, y, cell, cell), even ? light : dark);
-      }
-    }
+    paintCheckerboard(
+      canvas,
+      Offset.zero & size,
+      cell: 5,
+      light: const Color(0xFFD5D9DE),
+      dark: const Color(0xFFA9AFB7),
+    );
     final sorted = List<GradientStop>.of(stops)
       ..sort((a, b) => a.pos.compareTo(b.pos));
     if (sorted.isEmpty) return;
