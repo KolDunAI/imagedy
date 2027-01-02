@@ -3920,6 +3920,7 @@ class _CanvasPainter extends CustomPainter {
     // over the tool dock / side panels. Outside the document stays
     // transparent, letting the glass background show through (instead
     // of a hard-coded grey rectangle behind the document).
+    if (glassProbe & 8 != 0) return;
     canvas.clipRect(Offset.zero & size);
 
     canvas.save();

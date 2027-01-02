@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'glass.dart' show GlassScope;
 import 'glass_tuning.dart';
 import 'liquid_glass.dart';
+import 'liquid_surface.dart' show glassProbe;
 import 'palette.dart';
 
 /// Адаптивный цвет надписей на стекле: над светлым местом фона текст и
@@ -122,6 +123,7 @@ class _AdaptiveBackdropState extends State<AdaptiveBackdrop> {
   bool _queued = false, _busy = false, _dirty = false;
 
   void _onPaint() {
+    if (glassProbe & 4 != 0) return;
     if (_busy || _pause != null) {
       _dirty = true;
     } else {

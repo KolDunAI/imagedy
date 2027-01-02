@@ -189,6 +189,10 @@ class _FloorBox extends LeafRenderObjectWidget {
   }
 }
 
+/// TEMPORARY, for measuring: 1 no backdrop filters, 2 no material, 4 no
+/// backdrop sampling, 8 no canvas, 16 no floor snapshot, 32 tiny lenses.
+int glassProbe = 0;
+
 class _RenderFloor extends RenderBox {
   _RenderFloor(this.id);
   int id;
@@ -206,6 +210,7 @@ class _RenderFloor extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (glassProbe & 16 != 0) return;
     final blur = (_blur.layer ??= _BlurLayer())
       ..sigma = 0.1
       ..backdropId = id;
@@ -904,8 +909,12 @@ class RenderLiquidSurface extends RenderProxyBox {
       _fade.layer = null;
       return;
     }
-    _paintBackdrop(context, offset, s);
-    _paintMaterial(context.canvas, offset, s);
+    if (glassProbe & 1 == 0) {
+      _paintBackdrop(context, offset, s);
+    } else {
+      _dropLens();
+    }
+    if (glassProbe & 2 == 0) _paintMaterial(context.canvas, offset, s);
     if (s.melt == 0) {
       _fade.layer = null;
       super.paint(context, offset);
@@ -995,7 +1004,9 @@ class RenderLiquidSurface extends RenderProxyBox {
       _clip.layer = context.pushClipRect(
         true,
         offset,
-        _bounds(s).inflate(1),
+        glassProbe & 32 != 0
+            ? _bounds(s).topLeft & const Size(2, 2)
+            : _bounds(s).inflate(1),
         (ctx, o) => ctx.pushLayer(layer, (_, _) {}, o),
         oldLayer: _clip.layer,
       );

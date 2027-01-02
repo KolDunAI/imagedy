@@ -17,6 +17,7 @@ import '../io/open_image.dart';
 import '../model/document.dart';
 import '../projects/project_library.dart';
 import '../state/editor_controller.dart';
+import 'pan_benchmark.dart';
 
 const _appInstructions = '''
 Multiedy is running and you control it. Call app_status first: if no picture is open, open one with open_image, open_project or new_document. The project is saved with save_project; export_image writes a finished PNG or JPEG.
@@ -427,6 +428,25 @@ class AppControl extends ChangeNotifier {
         description: 'Which screen is shown and which picture is open.',
         readOnly: true,
         run: (_) async => McpToolResult.json(_status()),
+      ),
+      McpTool(
+        name: 'pan_benchmark',
+        title: 'Pan benchmark',
+        description:
+            'TEMPORARY. Pans the canvas for seconds (default 3) in each of '
+            'modes and returns frame times in ms.',
+        properties: {
+          'modes': {
+            'type': 'array',
+            'items': {'type': 'integer'},
+          },
+          'seconds': {'type': 'number'},
+        },
+        run: (a) async {
+          final c = _editor?.controller;
+          if (c == null) throw const McpToolError('Open a picture first.');
+          return panBenchmark(c, a);
+        },
       ),
       McpTool(
         name: 'list_projects',
