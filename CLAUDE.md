@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 267 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 282 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -236,6 +236,7 @@ Key invariants:
 ### Projects, crop, off-canvas pixels
 
 - App starts on the project list (`lib/projects/`); a project is a folder (`project.json` + PNGs, `lib/model/project_io.dart`). Editor autosaves on leaving / app background. Tests boot `MultiedyApp(editorOnly: true)`.
+- **Sync through Google Drive** (`lib/cloud/`, rules and Google setup in `docs/cloud-sync.md`): `hold` a project in `ProjectLibrary` before reading it for editing, write and replace project folders only through `exclusive`, and never treat a missing folder as a deletion.
 - `PhotoLayer.extent` keeps pixels outside the canvas (moves never delete them); crop (`cropDocument`) can extend the canvas and keep or delete cropped pixels. Selection changes are in undo history (`_HistoryEntry` with `doc == null`).
 
 ### Android build quirks (already fixed — don't remove)

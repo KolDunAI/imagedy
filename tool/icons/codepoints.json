@@ -169,5 +169,9 @@
  "onDevice": 60327,
  "colorMix": 60328,
  "colorGrading": 60329,
- "glass": 60330
+ "glass": 60330,
+ "cloud": 60331,
+ "cloudDone": 60332,
+ "cloudSync": 60333,
+ "cloudOff": 60334
 }

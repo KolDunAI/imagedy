@@ -474,6 +474,18 @@ abstract final class AppIcons {
   /// Zoom out.
   static const zoomOut = IconData(0xeb99, fontFamily: _font);
 
+  /// Google Drive sync.
+  static const cloud = IconData(0xebab, fontFamily: _font);
+
+  /// Synced.
+  static const cloudDone = IconData(0xebac, fontFamily: _font);
+
+  /// Syncing.
+  static const cloudSync = IconData(0xebad, fontFamily: _font);
+
+  /// Sync is off.
+  static const cloudOff = IconData(0xebae, fontFamily: _font);
+
   /// Search.
   static const search = IconData(0xeb9a, fontFamily: _font);
 
