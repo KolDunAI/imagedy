@@ -58,15 +58,54 @@ const selectionTools = [
   ToolType.autoRefineSelect,
 ];
 
-/// Top menu: every tool and command in one horizontal scrolling list, without
-/// submenus. Thin lines separate the groups (move, select, brush, fill,
-/// colour, image, type, layer). With [showLabels] the buttons have captions,
-/// otherwise only icons, so no two entries may share an icon.
+typedef _Entry = GlassMenuItem<VoidCallback>;
+
+/// A group of the tools panel: [featured] entries are buttons of the ribbon,
+/// [sections] are all entries of the group (its menu, the grid on a phone).
+class _Group {
+  const _Group(this.title, this.sections, {this.featured = const {}});
+  final String title;
+  final List<(String?, List<_Entry>)> sections;
+
+  /// Labels of the entries with a button on the ribbon; empty = all of them.
+  final Set<String> featured;
+
+  Iterable<_Entry> get all => sections.expand((s) => s.$2);
+
+  /// What can be used now, without the sections left empty.
+  _Group get usable => _Group(title, [
+    for (final (title, items) in sections)
+      if (items.any((e) => e.enabled))
+        (
+          title,
+          [
+            for (final e in items)
+              if (e.enabled) e,
+          ],
+        ),
+  ], featured: featured);
+
+  Iterable<_Entry> get buttons =>
+      featured.isEmpty ? all : all.where((e) => featured.contains(e.label));
+}
+
+/// The tools panel under the header, built like the one of BlueSketchy.
+///
+/// From 600 dp it is a ribbon: groups of round buttons, and under each group
+/// its name, which opens a menu with everything in the group. On a narrow
+/// screen ([sheetHeight] is set) it is a sheet with all entries as a grid by
+/// group. Entries that cannot be used now are not shown. No two entries may
+/// share an icon: the buttons have no captions.
 class ToolsMenuBar extends StatefulWidget {
   const ToolsMenuBar({
     super.key,
     required this.controller,
-    this.showLabels = true,
+    this.sheetHeight,
+    this.pinned = true,
+    this.onTogglePin,
+    this.onPicked,
+    this.onFit,
+    this.onNewDocument,
     this.onLayerStyle,
     this.onAiFill,
     this.onCanvasSize,
@@ -77,8 +116,26 @@ class ToolsMenuBar extends StatefulWidget {
     this.onGenerate,
   });
 
+  /// Height of the ribbon.
+  static const ribbonHeight = 82.0;
+
   final EditorController controller;
-  final bool showLabels;
+
+  /// Height of the sheet; null = ribbon.
+  final double? sheetHeight;
+
+  /// The panel stays open after a pick (the button in the sheet's corner).
+  final bool pinned;
+  final VoidCallback? onTogglePin;
+
+  /// An entry was used.
+  final VoidCallback? onPicked;
+
+  /// Fit the document to the free part of the canvas.
+  final VoidCallback? onFit;
+
+  /// "New document", when the header has no room for it.
+  final VoidCallback? onNewDocument;
 
   /// Opens Layer style for the active layer.
   final VoidCallback? onLayerStyle;
@@ -117,7 +174,7 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
     super.dispose();
   }
 
-  /// An ordinary mouse wheel scrolls the list sideways.
+  /// An ordinary mouse wheel scrolls the ribbon sideways.
   void _onSignal(PointerSignalEvent e) {
     if (e is! PointerScrollEvent || e.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(e, (_) {
@@ -140,260 +197,404 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
         checked: c.tool == t,
       );
 
-  List<List<GlassMenuItem<VoidCallback>>> _groups(BuildContext context) {
+  List<_Group> _groups(BuildContext context) {
     final c = widget.controller;
     final layer = c.activeLayer;
     return [
-      [
-        for (final t in ToolGroup.move.tools) _tool(c, t),
-        GlassMenuItem(
-          value: c.cancelTool,
-          label: 'No tool — pan',
-          icon: AppIcons.pan,
-          checked: c.tool == ToolType.none,
-        ),
-      ],
-      [
-        for (final t in ToolGroup.select.tools) _tool(c, t),
-        GlassMenuItem(
-          value: c.selectAll,
-          label: 'Select all',
-          icon: AppIcons.selectAll,
-        ),
-        GlassMenuItem(
-          value: c.invertSelection,
-          label: 'Invert selection',
-          icon: AppIcons.selectInvert,
-        ),
-        GlassMenuItem(
-          value: () => c.selectLayerShape(),
-          label: "Select the layer's shape",
-          icon: AppIcons.selectLayer,
-          enabled: layer != null && layer.kind == LayerKind.raster,
-        ),
-        GlassMenuItem(
-          value: () => widget.onSelectionEdge?.call(),
-          label: 'Grow, shrink, soften edge…',
-          icon: AppIcons.selectEdge,
-          enabled: c.hasSelection,
-        ),
-        GlassMenuItem(
-          value: c.clearSelection,
-          label: 'Deselect',
-          icon: AppIcons.deselect,
-          enabled: c.hasSelection,
-          danger: true,
-        ),
-        GlassMenuItem(
-          value: c.copySelectionToNewLayer,
-          label: 'Copy to new layer',
-          icon: AppIcons.selectionToLayer,
-          enabled: c.hasSelection,
-        ),
-        GlassMenuItem(
-          value: c.cutSelectionToNewLayer,
-          label: 'Cut to new layer',
-          icon: AppIcons.cutToLayer,
-          enabled: c.hasSelection,
-        ),
-        GlassMenuItem(
-          value: c.deleteSelection,
-          label: 'Delete selected pixels',
-          icon: AppIcons.deletePixels,
-          enabled: c.hasSelection,
-        ),
-        GlassMenuItem(
-          value: c.fillSelectionWithForeground,
-          label: 'Fill with primary colour',
-          icon: AppIcons.fillSelection,
-          enabled: layer != null && !layer.locked,
-        ),
-      ],
-      [for (final t in ToolGroup.brush.tools) _tool(c, t)],
-      [
-        for (final t in ToolGroup.fill.tools) _tool(c, t),
-        GlassMenuItem(
-          value: () => widget.onAiFill?.call(),
-          label: 'Fill selection with AI',
-          icon: AppIcons.aiFillSelection,
-          enabled: c.hasSelection && !c.fillBusy,
-        ),
-      ],
-      [
-        GlassMenuItem(
-          value: c.swapColors,
-          label: 'Swap colours',
-          icon: AppIcons.swapColors,
-        ),
-        GlassMenuItem(
-          value: c.resetColors,
-          label: 'Default black / white',
-          icon: AppIcons.defaultColors,
-          enabled: !c.colorsAreDefault,
-        ),
-        GlassMenuItem(
-          value: () async {
-            final r = await showDualColorPicker(
-              context,
-              primary: c.foregroundArgb,
-              secondary: c.backgroundArgb,
-            );
-            if (r == null) return;
-            c.setPrimaryColor(r.$1);
-            c.setSecondaryColor(r.$2);
-          },
-          label: 'Pick colours…',
-          icon: AppIcons.pickColors,
-        ),
-      ],
-      [
-        for (final (kind, icon) in const [
-          (FilterKind.blur, AppIcons.blur),
-          (FilterKind.denoise, AppIcons.denoise),
-          (FilterKind.sharpen, AppIcons.sharpen),
-        ])
-          GlassMenuItem(
-            value: () => widget.onFilter?.call(kind),
-            label: '${filterTitle(kind)}…',
-            icon: icon,
-            enabled:
-                layer != null &&
-                layer.kind == LayerKind.raster &&
-                !layer.locked &&
-                !c.filterBusy,
+      _Group(
+        'Move',
+        [
+          (
+            null,
+            [
+              for (final t in ToolGroup.move.tools) _tool(c, t),
+              GlassMenuItem(
+                value: c.cancelTool,
+                label: 'No tool — pan',
+                icon: AppIcons.pan,
+                checked: c.tool == ToolType.none,
+              ),
+            ],
           ),
-        GlassMenuItem(
-          value: () => widget.onGenerate?.call(),
-          label: 'Generate picture…',
-          icon: AppIcons.generateImage,
-          enabled: !c.filterBusy && !c.fillBusy && !c.refineBusy,
-        ),
-        GlassMenuItem(
-          value: () => widget.onReplaceBackground?.call(),
-          label: 'Replace background…',
-          icon: AppIcons.replaceBackground,
-          enabled:
-              layer != null &&
-              layer.kind == LayerKind.raster &&
-              !layer.locked &&
-              !c.filterBusy,
-        ),
-        GlassMenuItem(
-          value: () => widget.onSeparate?.call(),
-          label: 'Frequency separation…',
-          icon: AppIcons.frequencySeparation,
-          enabled:
-              layer != null &&
-              layer.kind == LayerKind.raster &&
-              !layer.locked &&
-              !c.filterBusy,
-        ),
-        GlassMenuItem(
-          value: () => widget.onCanvasSize?.call(),
-          label: 'Canvas size…',
-          icon: AppIcons.canvasSize,
-        ),
-      ],
-      [_tool(c, ToolType.text)],
-      [
-        GlassMenuItem(
-          value: c.addBlankLayer,
-          label: 'New layer',
-          icon: AppIcons.layerAdd,
-        ),
-        GlassMenuItem(
-          value: c.addGroup,
-          label: 'New group',
-          icon: AppIcons.groupAdd,
-        ),
-        GlassMenuItem(
-          value: () => c.addAdjustmentLayer(),
-          label: 'New adjustment layer',
-          icon: AppIcons.adjustment,
-        ),
-        GlassMenuItem(
-          value: () => c.addAdjustmentLayer(maskFromSelection: true),
-          label: 'Adjustment layer for the selection',
-          icon: AppIcons.adjustmentSelection,
-          enabled: c.hasSelection,
-        ),
-        GlassMenuItem(
-          value: c.duplicateSelectedLayers,
-          label: 'Duplicate layer',
-          icon: AppIcons.duplicate,
-          enabled: layer != null,
-        ),
-        GlassMenuItem(
-          value: c.deleteSelectedLayers,
-          label: 'Delete layer',
-          icon: AppIcons.trash,
-          enabled: c.canDeleteSelected,
-          danger: true,
-        ),
-        GlassMenuItem(
-          value: () => c.groupSelectedLayers(),
-          label: 'Group layer',
-          icon: AppIcons.group,
-          enabled: layer != null,
-        ),
-        GlassMenuItem(
-          value: c.ungroupActive,
-          label: 'Ungroup',
-          icon: AppIcons.ungroup,
-          enabled: layer?.isGroup ?? false,
-        ),
-        GlassMenuItem(
-          value: c.toggleActiveClip,
-          label: 'Clipping mask',
-          icon: AppIcons.clip,
-          enabled: layer != null && c.canClip(layer),
-          checked: layer?.clippedToPrevious ?? false,
-        ),
-        GlassMenuItem(
-          value: c.mergeActiveDown,
-          label: 'Merge down',
-          icon: AppIcons.mergeDown,
-          enabled: c.canMergeActiveDown,
-        ),
-        GlassMenuItem(
-          value: c.flattenAll,
-          label: 'Flatten image',
-          icon: AppIcons.flatten,
-          enabled: c.doc.allLayers.length > 1,
-        ),
-        if (widget.onLayerStyle != null)
-          GlassMenuItem(
-            value: widget.onLayerStyle!,
-            label: 'Layer style…',
-            icon: AppIcons.layerStyle,
-            enabled: layer?.hasPixels ?? false,
+        ],
+        featured: {for (final t in ToolGroup.move.tools) t.label},
+      ),
+      _Group(
+        'Select',
+        [
+          ('Tools', [for (final t in ToolGroup.select.tools) _tool(c, t)]),
+          (
+            'Selection',
+            [
+              GlassMenuItem(
+                value: c.selectAll,
+                label: 'Select all',
+                icon: AppIcons.selectAll,
+              ),
+              GlassMenuItem(
+                value: c.invertSelection,
+                label: 'Invert selection',
+                icon: AppIcons.selectInvert,
+              ),
+              GlassMenuItem(
+                value: () => c.selectLayerShape(),
+                label: "Select the layer's shape",
+                icon: AppIcons.selectLayer,
+                enabled: layer != null && layer.kind == LayerKind.raster,
+              ),
+              GlassMenuItem(
+                value: () => widget.onSelectionEdge?.call(),
+                label: 'Grow, shrink, soften edge…',
+                icon: AppIcons.selectEdge,
+                enabled: c.hasSelection,
+              ),
+              GlassMenuItem(
+                value: c.clearSelection,
+                label: 'Deselect',
+                icon: AppIcons.deselect,
+                enabled: c.hasSelection,
+                danger: true,
+              ),
+            ],
           ),
-      ],
-      [
-        GlassMenuItem(
-          value: toggleGlassSettings,
-          label: 'Glass settings',
-          icon: AppIcons.glass,
-          checked: GlassTuningHost.open.value,
+          (
+            'Selected pixels',
+            [
+              GlassMenuItem(
+                value: c.copySelectionToNewLayer,
+                label: 'Copy to new layer',
+                icon: AppIcons.selectionToLayer,
+                enabled: c.hasSelection,
+              ),
+              GlassMenuItem(
+                value: c.cutSelectionToNewLayer,
+                label: 'Cut to new layer',
+                icon: AppIcons.cutToLayer,
+                enabled: c.hasSelection,
+              ),
+              GlassMenuItem(
+                value: c.deleteSelection,
+                label: 'Delete selected pixels',
+                icon: AppIcons.deletePixels,
+                enabled: c.hasSelection,
+              ),
+              GlassMenuItem(
+                value: c.fillSelectionWithForeground,
+                label: 'Fill with primary colour',
+                icon: AppIcons.fillSelection,
+                enabled: layer != null && !layer.locked,
+              ),
+            ],
+          ),
+        ],
+        featured: {
+          for (final t in const [
+            ToolType.rectSelect,
+            ToolType.lassoSelect,
+            ToolType.wandSelect,
+            ToolType.aiSelect,
+          ])
+            t.label,
+          'Deselect',
+        },
+      ),
+      _Group('Brush', [
+        (null, [for (final t in ToolGroup.brush.tools) _tool(c, t)]),
+      ]),
+      _Group('Fill', [
+        (
+          null,
+          [
+            for (final t in ToolGroup.fill.tools) _tool(c, t),
+            GlassMenuItem(
+              value: () => widget.onAiFill?.call(),
+              label: 'Fill selection with AI',
+              icon: AppIcons.aiFillSelection,
+              enabled: c.hasSelection && !c.fillBusy,
+            ),
+          ],
         ),
-      ],
+      ]),
+      _Group('Colour', [
+        (
+          null,
+          [
+            GlassMenuItem(
+              value: c.swapColors,
+              label: 'Swap colours',
+              icon: AppIcons.swapColors,
+            ),
+            GlassMenuItem(
+              value: c.resetColors,
+              label: 'Default black / white',
+              icon: AppIcons.defaultColors,
+              enabled: !c.colorsAreDefault,
+            ),
+            GlassMenuItem(
+              value: () async {
+                final r = await showDualColorPicker(
+                  context,
+                  primary: c.foregroundArgb,
+                  secondary: c.backgroundArgb,
+                );
+                if (r == null) return;
+                c.setPrimaryColor(r.$1);
+                c.setSecondaryColor(r.$2);
+              },
+              label: 'Pick colours…',
+              icon: AppIcons.pickColors,
+            ),
+          ],
+        ),
+      ]),
+      _Group(
+        'Image',
+        [
+          (
+            'Filters',
+            [
+              for (final (kind, icon) in const [
+                (FilterKind.blur, AppIcons.blur),
+                (FilterKind.denoise, AppIcons.denoise),
+                (FilterKind.sharpen, AppIcons.sharpen),
+              ])
+                GlassMenuItem(
+                  value: () => widget.onFilter?.call(kind),
+                  label: '${filterTitle(kind)}…',
+                  icon: icon,
+                  enabled:
+                      layer != null &&
+                      layer.kind == LayerKind.raster &&
+                      !layer.locked &&
+                      !c.filterBusy,
+                ),
+            ],
+          ),
+          (
+            'Picture',
+            [
+              GlassMenuItem(
+                value: () => widget.onGenerate?.call(),
+                label: 'Generate picture…',
+                icon: AppIcons.generateImage,
+                enabled: !c.filterBusy && !c.fillBusy && !c.refineBusy,
+              ),
+              GlassMenuItem(
+                value: () => widget.onReplaceBackground?.call(),
+                label: 'Replace background…',
+                icon: AppIcons.replaceBackground,
+                enabled:
+                    layer != null &&
+                    layer.kind == LayerKind.raster &&
+                    !layer.locked &&
+                    !c.filterBusy,
+              ),
+              GlassMenuItem(
+                value: () => widget.onSeparate?.call(),
+                label: 'Frequency separation…',
+                icon: AppIcons.frequencySeparation,
+                enabled:
+                    layer != null &&
+                    layer.kind == LayerKind.raster &&
+                    !layer.locked &&
+                    !c.filterBusy,
+              ),
+              GlassMenuItem(
+                value: () => widget.onCanvasSize?.call(),
+                label: 'Canvas size…',
+                icon: AppIcons.canvasSize,
+              ),
+            ],
+          ),
+        ],
+        featured: const {
+          'Generate picture…',
+          'Replace background…',
+          'Canvas size…',
+        },
+      ),
+      _Group('Text', [
+        (null, [_tool(c, ToolType.text)]),
+      ]),
+      _Group(
+        'Layer',
+        [
+          (
+            'New',
+            [
+              GlassMenuItem(
+                value: c.addBlankLayer,
+                label: 'New layer',
+                icon: AppIcons.layerAdd,
+              ),
+              GlassMenuItem(
+                value: c.addGroup,
+                label: 'New group',
+                icon: AppIcons.groupAdd,
+              ),
+              GlassMenuItem(
+                value: () => c.addAdjustmentLayer(),
+                label: 'New adjustment layer',
+                icon: AppIcons.adjustment,
+              ),
+              GlassMenuItem(
+                value: () => c.addAdjustmentLayer(maskFromSelection: true),
+                label: 'Adjustment layer for the selection',
+                icon: AppIcons.adjustmentSelection,
+                enabled: c.hasSelection,
+              ),
+            ],
+          ),
+          (
+            'Layer',
+            [
+              GlassMenuItem(
+                value: c.duplicateSelectedLayers,
+                label: 'Duplicate layer',
+                icon: AppIcons.duplicate,
+                enabled: layer != null,
+              ),
+              GlassMenuItem(
+                value: c.deleteSelectedLayers,
+                label: 'Delete layer',
+                icon: AppIcons.trash,
+                enabled: c.canDeleteSelected,
+                danger: true,
+              ),
+              GlassMenuItem(
+                value: () => c.groupSelectedLayers(),
+                label: 'Group layer',
+                icon: AppIcons.group,
+                enabled: layer != null,
+              ),
+              GlassMenuItem(
+                value: c.ungroupActive,
+                label: 'Ungroup',
+                icon: AppIcons.ungroup,
+                enabled: layer?.isGroup ?? false,
+              ),
+              GlassMenuItem(
+                value: c.toggleActiveClip,
+                label: 'Clipping mask',
+                icon: AppIcons.clip,
+                enabled: layer != null && c.canClip(layer),
+                checked: layer?.clippedToPrevious ?? false,
+              ),
+              GlassMenuItem(
+                value: c.mergeActiveDown,
+                label: 'Merge down',
+                icon: AppIcons.mergeDown,
+                enabled: c.canMergeActiveDown,
+              ),
+              GlassMenuItem(
+                value: c.flattenAll,
+                label: 'Flatten image',
+                icon: AppIcons.flatten,
+                enabled: c.doc.allLayers.length > 1,
+              ),
+              if (widget.onLayerStyle != null)
+                GlassMenuItem(
+                  value: widget.onLayerStyle!,
+                  label: 'Layer style…',
+                  icon: AppIcons.layerStyle,
+                  enabled: layer?.hasPixels ?? false,
+                ),
+            ],
+          ),
+        ],
+        featured: const {
+          'New layer',
+          'New adjustment layer',
+          'Duplicate layer',
+          'Delete layer',
+          'Layer style…',
+        },
+      ),
+      _Group('View', [
+        (
+          null,
+          [
+            GlassMenuItem(
+              value: toggleGlassSettings,
+              label: 'Glass settings',
+              icon: AppIcons.glass,
+              checked: GlassTuningHost.open.value,
+            ),
+          ],
+        ),
+      ]),
     ];
+  }
+
+  void _run(_Entry e) {
+    e.value!();
+    widget.onPicked?.call();
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: GlassTuningHost.open,
-    builder: (context, _, _) => _bar(context),
+    builder: (context, _, _) {
+      final groups = [
+        for (final g in _groups(context))
+          if (g.usable case final u when u.sections.isNotEmpty) u,
+      ];
+      final quick = <_Entry>[
+        if (widget.onFit != null)
+          GlassMenuItem(
+            value: widget.onFit!,
+            label: 'Fit to screen',
+            icon: AppIcons.fitView,
+          ),
+        if (widget.onNewDocument != null)
+          GlassMenuItem(
+            value: widget.onNewDocument!,
+            label: 'New document',
+            icon: AppIcons.newDocument,
+          ),
+      ];
+      return widget.sheetHeight == null
+          ? _ribbon(context, quick, groups)
+          : _sheet(context, quick, groups);
+    },
   );
 
-  Widget _bar(BuildContext context) {
-    final entries = <GlassMenuItem<VoidCallback>?>[]; // null = separator
-    for (final group in _groups(context)) {
-      if (entries.isNotEmpty) entries.add(null);
-      entries.addAll(group);
-    }
+  Widget _button(_Entry e) => GlassButton(
+    key: ValueKey('menu.${e.label}'),
+    icon: e.icon!,
+    tooltip: e.label,
+    danger: e.danger,
+    active: e.checked,
+    onPressed: () => _run(e),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Ribbon
+
+  Widget _ribbon(
+    BuildContext context,
+    List<_Entry> quick,
+    List<_Group> groups,
+  ) {
     final p = GlassScope.paletteOf(context);
-    final labels = widget.showLabels;
+    Widget divider() => Container(
+      width: 1,
+      height: 62,
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      color: p.glassBorder,
+    );
+    // a button crossing the edge melts into it instead of being cut
+    Widget buttons(Iterable<_Entry> entries) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final e in entries)
+          Padding(
+            key: ValueKey(e.label),
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: EdgeMelt(squeeze: false, child: _button(e)),
+          ),
+      ],
+    );
     return GlassCard(
       radius: 18,
       padding: EdgeInsets.zero,
@@ -403,50 +604,182 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: SizedBox(
-            height: 58,
-            // lazy: about fifty buttons, only the visible ones are built
-            child: LayoutBuilder(
-              builder: (context, box) => ListView.separated(
-                controller: _scroll,
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.hardEdge,
-                physics: const ClampingScrollPhysics(),
-                // room for the glow of the active button inside the clip
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                itemCount: entries.length,
-                separatorBuilder: (_, _) => SizedBox(width: labels ? 10 : 4),
-                itemBuilder: (context, i) {
-                  final it = entries[i];
-                  if (it == null) {
-                    return Center(
-                      child: Container(
-                        width: 1,
-                        height: 24,
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
-                        color: p.glassBorder,
-                      ),
-                    );
-                  }
-                  // a button crossing the edge gets narrower, then melts into it
-                  return EdgeMelt(
-                    viewportExtent: box.maxWidth,
-                    child: GlassButton(
-                      key: ValueKey('menu.${it.label}'),
-                      icon: it.icon!,
-                      tooltip: it.label,
-                      label: labels ? it.label : null,
-                      labelOverflow: TextOverflow.fade,
-                      small: true,
-                      flat: true,
-                      danger: it.danger,
-                      active: it.checked,
-                      onPressed: it.enabled ? it.value : null,
+            height: ToolsMenuBar.ribbonHeight,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              // room for the glow of an active button inside the clip
+              padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (quick.isNotEmpty) ...[buttons(quick), divider()],
+                  for (final (i, g) in groups.indexed) ...[
+                    if (i > 0) divider(),
+                    Column(
+                      key: ValueKey('group.${g.title}'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        buttons(g.buttons),
+                        EdgeMelt(
+                          squeeze: false,
+                          child: _GroupTitle(
+                            title: g.title,
+                            // "No tool" being on is the absence of a tool
+                            active: g.all.any(
+                              (e) => e.checked && e.icon != AppIcons.pan,
+                            ),
+                            // everything is on the ribbon already: no menu
+                            onOpen: g.buttons.length == g.all.length
+                                ? null
+                                : (at) => _openMenu(context, g, at),
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                },
+                  ],
+                ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMenu(BuildContext context, _Group g, Offset at) async {
+    final picked = await showGlassMenu<_Entry>(context, at, [
+      for (final (title, items) in g.sections) ...[
+        if (title != null) GlassMenuItem.header(title),
+        for (final e in items)
+          GlassMenuItem(
+            value: e,
+            label: e.label,
+            icon: e.icon,
+            danger: e.danger,
+            checked: e.checked,
+          ),
+      ],
+    ], width: 300);
+    if (picked != null && mounted) _run(picked);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sheet
+
+  Widget _sheet(
+    BuildContext context,
+    List<_Entry> quick,
+    List<_Group> groups,
+  ) => GlassCard(
+    padding: EdgeInsets.zero,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(Dims.cardRadius),
+      child: SizedBox(
+        height: widget.sheetHeight,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          physics: const ClampingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 2,
+                      children: [for (final e in quick) _button(e)],
+                    ),
+                  ),
+                  if (widget.onTogglePin != null)
+                    ToolbarPinButton(
+                      pinned: widget.pinned,
+                      onPressed: widget.onTogglePin!,
+                    ),
+                ],
+              ),
+              for (final g in groups) ...[
+                PanelLabel(g.title),
+                Wrap(spacing: 2, children: [for (final e in g.all) _button(e)]),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Keeps the tools panel open after a pick.
+class ToolbarPinButton extends StatelessWidget {
+  const ToolbarPinButton({
+    super.key,
+    required this.pinned,
+    required this.onPressed,
+    this.flat = false,
+  });
+  final bool pinned, flat;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => GlassButton(
+    key: const ValueKey('toolbarPin'),
+    icon: pinned ? AppIcons.pinned : AppIcons.pin,
+    tooltip: pinned ? 'Unpin the tools' : 'Keep the tools open',
+    active: pinned,
+    small: true,
+    flat: flat,
+    onPressed: onPressed,
+  );
+}
+
+/// Name of a ribbon group; with [onOpen] it has an arrow and opens the menu.
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle({required this.title, required this.active, this.onOpen});
+  final String title;
+  final bool active;
+
+  /// Called with the place for the menu, in global coordinates.
+  final ValueChanged<Offset>? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassScope.paletteOf(context);
+    final color = active ? p.accent : p.textMuted;
+    final row = SizedBox(
+      height: 28,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              fontSize: 10.5,
+              letterSpacing: 0.8,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+          if (onOpen != null)
+            Icon(Icons.arrow_drop_down, size: 18, color: color),
+        ],
+      ),
+    );
+    if (onOpen == null) return row;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        key: ValueKey('menuGroup.$title'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () {
+          final box = context.findRenderObject()! as RenderBox;
+          onOpen!(box.localToGlobal(Offset(0, box.size.height + 4)));
+        },
+        child: Padding(
+          padding: const EdgeInsets.only(left: 8, right: 2),
+          child: row,
         ),
       ),
     );

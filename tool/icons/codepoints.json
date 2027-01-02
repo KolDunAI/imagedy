@@ -169,5 +169,8 @@
  "onDevice": 60327,
  "colorMix": 60328,
  "colorGrading": 60329,
- "glass": 60330
+ "glass": 60330,
+ "tools": 60340,
+ "pin": 60341,
+ "pinned": 60342
 }

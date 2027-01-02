@@ -127,7 +127,7 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             enters/leaves groups (Ctrl+[ ]), clip toggle
                             (Ctrl+Alt+G), painting refused on groups/adjust.
   ui/
-    editor_screen.dart      Shell: header (file/export/theme), top menu strip
+    editor_screen.dart      Shell: header (file/export/theme), tools panel
                             (ToolsMenuBar), SelectionBar under it while a
                             selection tool is active, left tools dock
                             (StretchDock: red Deselect pinned on top, undo/
@@ -139,11 +139,16 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             magnetic lasso sessions), shortcuts, dialogs.
                             Narrow (<600): quick tools = bottom strip.
                             A root Listener feeds _dockPointer (docks stretch).
-    tools_menu.dart         ToolsMenuBar: every tool/command in ONE horizontal
-                            scrolling list, no submenus (groups split by thin
-                            lines; captions from 700 dp, below it icons only,
-                            so every entry needs its own icon);
-                            at the edge a button narrows, then melts into it
+    tools_menu.dart         ToolsMenuBar, the tools panel, as in BlueSketchy:
+                            from 600 dp a ribbon (groups of round buttons, the
+                            group's name opens a glass menu with all of it),
+                            narrower a sheet with every entry as a grid by
+                            group. Opened by the "Tools" button in the header,
+                            pinned = stays open after a pick; remembered per
+                            width class (state/toolbar_prefs.dart; wide starts
+                            open and pinned). Entries that cannot be used are
+                            not shown; no captions, so every entry needs its
+                            own icon; at the edge a button melts into it
                             (EdgeMelt in glass_ui);
                             SelectionBar: selection tools + boolean modes +
                             select all/invert + red Deselect; toolIcon().

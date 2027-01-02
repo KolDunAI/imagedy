@@ -460,4 +460,9 @@ ICONS = {
     "onDevice": ("Interface", "On this device", [S(rect(6, 2.8, 12, 18.4, 2.5)), F(spark(12, 10, 3.9)), S("M11 18H13", 1.5)]),
     "glass": ("Interface", "Glass settings", [
         S(rect(3, 5.5, 18, 13, 6.5)), S("M6.6 11.4A4 4 0 0 1 10 8.9", 1.6), S("M17.4 12.6A4 4 0 0 1 14 15.1", 1.6), F(spark(18.6, 5.2, 3.4))]),
+    "tools": ("Interface", "Tools", [
+        F(rect(3, 3, 7.8, 7.8, 2.4)), S(circ(17.1, 6.9, 3.1)), S(rect(3.9, 14.1, 6, 6, 1.6)), F(spark(17.1, 17.1, 4.6))]),
+    "pin": ("Interface", "Pin", [S("M8.5 3.5H15.5M9.6 3.5V9.3L6 14.2H18L14.4 9.3V3.5"), S("M12 14.2V21")]),
+    "pinned": ("Interface", "Pinned", [
+        S("M8.5 3.5H15.5"), F("M9 3.5H15V9L19 15H5L9 9Z"), S("M12 14.2V21")]),
 }

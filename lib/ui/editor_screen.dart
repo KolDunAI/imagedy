@@ -43,6 +43,7 @@ import 'controls.dart';
 import 'layer_dock.dart';
 import 'layer_style_dialog.dart';
 import 'tool_options.dart';
+import '../state/toolbar_prefs.dart';
 import 'tools_menu.dart';
 import 'app_icons.dart';
 
@@ -231,6 +232,7 @@ class _EditorScreenState extends State<EditorScreen> {
     c = EditorController(initial: widget.initialDocument);
     c.globalToDoc = _globalToDoc;
     c.addListener(_onControllerChanged);
+    _toolbar.addListener(_onToolbar);
     _session = EditorSession(
       controller: c,
       projectId: widget.projectId,
@@ -337,6 +339,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _lifecycle.dispose();
     _antsTimer?.cancel();
     c.removeListener(_onControllerChanged);
+    _toolbar.removeListener(_onToolbar);
     c.dispose();
     _focusNode.dispose();
     _previewRev.dispose();
@@ -365,12 +368,38 @@ class _EditorScreenState extends State<EditorScreen> {
   // ---------------------------------------------------------------------------
   // Layout
 
-  /// Top menu strip below the header, with the gap after it.
-  static const double _menuExtent = 58.0 + _panelGap;
+  final ToolbarPrefs _toolbar = ToolbarPrefs.instance;
+  WidthClass _widthClass = WidthClass.wide;
 
-  /// Where the layer dock and the tools dock start.
-  static const double _layerDockTop = _headerExtent + _menuExtent;
-  static const double _toolDockTop = _layerDockTop;
+  /// Height of the open tools sheet of a narrow screen, with its gap.
+  double _sheetExtent = 0;
+
+  void _onToolbar() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _toolbarOpen => _toolbar.of(_widthClass).open && !_sheetYields;
+
+  /// A narrow screen has room for the tools sheet or the tool settings, not
+  /// for both: the one opened last is shown.
+  bool get _sheetYields =>
+      _widthClass == WidthClass.narrow && _toolSettingsOpen;
+
+  void _toggleToolbar() {
+    final open = !_toolbarOpen;
+    if (open && _sheetYields) setState(() => _toolSettingsOpen = false);
+    _toolbar.update(_widthClass, open: open);
+  }
+
+  void _toggleToolbarPin() =>
+      _toolbar.update(_widthClass, pinned: !_toolbar.of(_widthClass).pinned);
+
+  /// A panel that is not pinned closes after a pick, like a menu.
+  void _toolbarPicked() {
+    if (!_toolbar.of(_widthClass).pinned) {
+      _toolbar.update(_widthClass, open: false);
+    }
+  }
 
   /// Height of the options bar under the menu (when it has something).
   static const double _barExtent = 60.0;
@@ -415,8 +444,28 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _layout(BuildContext context, BoxConstraints constraints) {
     final widthClass = WidthClass.of(constraints.maxWidth);
     final narrow = widthClass == WidthClass.narrow;
-    final safe = _safeRect(constraints.biggest, narrow);
     final full = constraints.biggest;
+    _widthClass = widthClass;
+    final toolbar = _toolbar.of(widthClass);
+    // the sheet of a narrow screen lies over the picture, the ribbon above it
+    // and leaves the layers below it some room
+    final sheetHeight = narrow
+        ? math.max(
+            160.0,
+            math.min(
+              math.min(420.0, full.height * 0.5),
+              full.height - _headerExtent - _barExtent - 240,
+            ),
+          )
+        : null;
+    final toolbarOpen = _toolbarOpen;
+    _sheetExtent = narrow && toolbarOpen ? sheetHeight! + _panelGap : 0;
+    final ribbon = !narrow && toolbarOpen
+        ? ToolsMenuBar.ribbonHeight + _panelGap
+        : 0.0;
+    final safe = _safeRect(full, narrow, _headerExtent + ribbon);
+    final panelsTop = _headerExtent + ribbon + _sheetExtent;
+    final motion = Motion.of(context, Motion.panel);
     final settingsBottom = narrow ? 8.0 + 56 + 6 : 8.0;
     // Expanded tool settings: on a narrow screen they take the lower part
     // and the layer dock ends above them (its controls stay visible).
@@ -424,11 +473,11 @@ class _EditorScreenState extends State<EditorScreen> {
         ? math.min(320.0, full.height * 0.36)
         : math.min(
             400.0,
-            math.max(160.0, full.height - _toolDockTop - settingsBottom - 16),
+            math.max(160.0, full.height - panelsTop - settingsBottom - 16),
           );
     final bar = _contextGroups;
     _barShown = bar.isNotEmpty;
-    final docksTop = _layerDockTop + (bar.isEmpty ? 0 : _barExtent);
+    final docksTop = panelsTop + (bar.isEmpty ? 0 : _barExtent);
     // The layers reach down to the edge, past the settings button (it is in
     // the middle), and stay above the on-screen keyboard.
     final layerDockBottom = math.max(
@@ -450,28 +499,43 @@ class _EditorScreenState extends State<EditorScreen> {
           top: _headerExtent,
           left: 8,
           right: 8,
-          child: ToolsMenuBar(
-            controller: c,
-            showLabels: full.width >= 700,
-            onLayerStyle: () {
-              final l = c.activeLayer;
-              if (l != null && l.hasPixels) {
-                showLayerStyleDialog(context, c, l);
-              }
-            },
-            onCanvasSize: _showCanvasSizeDialog,
-            onAiFill: _aiFill,
-            onFilter: _filter,
-            onSelectionEdge: _selectionEdge,
-            onSeparate: _separate,
-            onReplaceBackground: _replaceBackground,
-            onGenerate: _generate,
+          child: _toolbarSwitcher(
+            motion,
+            !toolbarOpen
+                ? null
+                : ToolsMenuBar(
+                    controller: c,
+                    sheetHeight: sheetHeight,
+                    pinned: toolbar.pinned,
+                    onTogglePin: _toggleToolbarPin,
+                    onPicked: _toolbarPicked,
+                    onFit: () => c.fitView(_fitRect),
+                    onNewDocument: _tightHeader(full.width)
+                        ? _newDocumentDialog
+                        : null,
+                    onLayerStyle: () {
+                      final l = c.activeLayer;
+                      if (l != null && l.hasPixels) {
+                        showLayerStyleDialog(context, c, l);
+                      }
+                    },
+                    onCanvasSize: _showCanvasSizeDialog,
+                    onAiFill: _aiFill,
+                    onFilter: _filter,
+                    onSelectionEdge: _selectionEdge,
+                    onSeparate: _separate,
+                    onReplaceBackground: _replaceBackground,
+                    onGenerate: _generate,
+                  ),
           ),
         ),
         // options of the tool / selection: own bar under the menu
         if (bar.isNotEmpty)
-          Positioned(
-            top: _headerExtent + _menuExtent,
+          AnimatedPositioned(
+            key: const ValueKey('contextBar'),
+            duration: motion,
+            curve: Motion.panelIn,
+            top: panelsTop,
             left: 8,
             right: 8,
             child: Align(
@@ -483,14 +547,20 @@ class _EditorScreenState extends State<EditorScreen> {
         if (narrow)
           Positioned(left: 8, right: 8, bottom: 8, child: _toolStrip(context))
         else
-          Positioned(
+          AnimatedPositioned(
+            key: const ValueKey('toolDock'),
+            duration: motion,
+            curve: Motion.panelIn,
             left: 0,
             top: docksTop,
             bottom: settingsBottom + 56,
             child: _toolDock(context),
           ),
         // слои: док у правого края
-        Positioned(
+        AnimatedPositioned(
+          key: const ValueKey('layerDock'),
+          duration: motion,
+          curve: Motion.panelIn,
           right: 0,
           top: docksTop,
           bottom: layerDockBottom,
@@ -539,10 +609,31 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  /// Shows and hides the tools panel: it slides out from under the header.
+  Widget _toolbarSwitcher(Duration motion, Widget? panel) => AnimatedSwitcher(
+    duration: motion,
+    switchInCurve: Motion.panelIn,
+    switchOutCurve: Motion.panelOut,
+    transitionBuilder: (child, a) => FadeTransition(
+      opacity: a,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, -0.12),
+          end: Offset.zero,
+        ).animate(a),
+        child: child,
+      ),
+    ),
+    child: panel ?? const SizedBox(width: double.infinity),
+  );
+
+  /// Too narrow for all header buttons: "New document" is in the tools sheet.
+  static bool _tightHeader(double width) => width < 420;
+
   /// Прямоугольник холста, не закрытый плавающими панелями: документ
   /// вписывается сюда при fit/refit.
-  Rect _safeRect(Size full, bool narrow) {
-    const top = _layerDockTop + 8;
+  Rect _safeRect(Size full, bool narrow, double panelsTop) {
+    final top = panelsTop + 8;
     // Доки: внешний отступ 10 + колонка 48 + зазор.
     const side = 10.0 + LayerDock.base + 16;
     final left = narrow ? 8.0 : side;
@@ -568,7 +659,9 @@ class _EditorScreenState extends State<EditorScreen> {
           builder: (context, box) {
             // Compression ladder (design guide §5.2): button labels drop
             // first when the header runs out of room.
-            final compact = box.maxWidth < 640;
+            final compact = box.maxWidth < 740;
+            final toolbar = _toolbar.of(_widthClass);
+            final toolsOpen = _toolbarOpen;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -586,40 +679,63 @@ class _EditorScreenState extends State<EditorScreen> {
                   Icon(AppIcons.layers, color: p.accent, size: 22),
                   const SizedBox(width: 8),
                 ],
-                Flexible(
-                  child: AdaptiveInk(
-                    builder: (context, ink) => EditableName(
-                      text: c.doc.title,
-                      editing: _editingTitle,
-                      onStartEdit: () => setState(() => _editingTitle = true),
-                      onSubmit: (v) {
-                        setState(() {
-                          _editingTitle = false;
-                          if (v.trim().isNotEmpty) {
-                            c.doc.title = v.trim();
-                            _dirty = true;
-                          }
-                        });
-                      },
-                      onCancel: () => setState(() => _editingTitle = false),
-                      style: TextStyle(
-                        color: ink.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                GlassButton(
+                  key: const ValueKey('toolbarToggle'),
+                  icon: toolsOpen ? AppIcons.up : AppIcons.tools,
+                  tooltip: toolsOpen ? 'Hide the tools' : 'Tools',
+                  label: compact ? null : 'Tools',
+                  small: true,
+                  flat: true,
+                  active: toolsOpen,
+                  onPressed: _toggleToolbar,
+                ),
+                // the sheet has its own pin
+                if (toolsOpen && _widthClass != WidthClass.narrow)
+                  ToolbarPinButton(
+                    pinned: toolbar.pinned,
+                    flat: true,
+                    onPressed: _toggleToolbarPin,
+                  ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AdaptiveInk(
+                      builder: (context, ink) => EditableName(
+                        text: c.doc.title,
+                        editing: _editingTitle,
+                        onStartEdit: () => setState(() => _editingTitle = true),
+                        onSubmit: (v) {
+                          setState(() {
+                            _editingTitle = false;
+                            if (v.trim().isNotEmpty) {
+                              c.doc.title = v.trim();
+                              _dirty = true;
+                            }
+                          });
+                        },
+                        onCancel: () => setState(() => _editingTitle = false),
+                        style: TextStyle(
+                          color: ink.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                GlassButton(
-                  icon: AppIcons.newDocument,
-                  tooltip: 'New document',
-                  label: compact ? null : 'New',
-                  small: true,
-                  flat: true,
-                  onPressed: _newDocumentDialog,
-                ),
-                const SizedBox(width: 6),
+                if (!_tightHeader(MediaQuery.sizeOf(context).width)) ...[
+                  GlassButton(
+                    icon: AppIcons.newDocument,
+                    tooltip: 'New document',
+                    label: compact ? null : 'New',
+                    small: true,
+                    flat: true,
+                    onPressed: _newDocumentDialog,
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 GlassButton(
                   icon: AppIcons.openImage,
                   tooltip: 'Open image',
@@ -628,7 +744,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   flat: true,
                   onPressed: _openImage,
                 ),
-                const Spacer(),
+                const SizedBox(width: 6),
                 GlassButton(
                   key: _exportKey,
                   icon: AppIcons.share,
@@ -1742,13 +1858,14 @@ class _EditorScreenState extends State<EditorScreen> {
       builder: (context, box) {
         _canvasSize = Size(box.maxWidth, box.maxHeight);
         _fitRect = fitRect;
-        // Include the fit rect in the key: after a resize, rotation or
+        // Include the window in the key: after a resize, rotation or
         // narrow<->wide switch the old scale/offset no longer centres
         // the document in the uncovered area, so refit for the new size.
+        // Opening and closing the tools panel keeps the user's zoom.
         final fitKey =
             '${c.doc.width}x${c.doc.height}@'
-            '${fitRect.width.round()}x${fitRect.height.round()}'
-            '+${fitRect.left.round()},${fitRect.top.round()}';
+            '${box.maxWidth.round()}x${box.maxHeight.round()}'
+            '+${fitRect.left.round()},${fitRect.right.round()}';
         if (_fittedForKey != fitKey && _canvasSize.width > 0) {
           _fittedForKey = fitKey;
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1761,6 +1878,7 @@ class _EditorScreenState extends State<EditorScreen> {
         final topInset =
             fitRect.top +
             8 +
+            _sheetExtent +
             (_barShown ? _barExtent - 8 : 0) +
             (_addPinned ? 52 : 0);
         final rightInset = box.maxWidth - fitRect.right + 8;

@@ -14,6 +14,7 @@ import 'package:multiedy/ui/layer_style_dialog.dart';
 import 'package:multiedy/ui/tool_options.dart';
 import 'package:multiedy/ui/tools_menu.dart';
 import 'package:multiedy/state/editor_controller.dart' show ToolType;
+import 'package:multiedy/state/toolbar_prefs.dart';
 
 import 'menu_helper.dart';
 
@@ -61,8 +62,7 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.tap(f, warnIfMissed: false);
 }
 
-ToolType _menuTool(WidgetTester tester) =>
-    tester.widget<ToolsMenuBar>(find.byType(ToolsMenuBar)).controller.tool;
+ToolType _menuTool(WidgetTester tester) => editorOf(tester).tool;
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -161,56 +161,111 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('$label: top menu is one list of all tools', (tester) async {
+    testWidgets('$label: tools panel: every entry works, pinned or not', (
+      tester,
+    ) async {
+      ToolbarPrefs.instance.reset();
+      final narrow = size.width < 600;
       await _boot(tester, size);
+      // like in BlueSketchy: open and pinned on a wide screen, else closed
+      expect(find.byType(ToolsMenuBar), narrow ? findsNothing : findsOneWidget);
       await tapMenuEntry(tester, 'Eraser');
       expect(_menuTool(tester), ToolType.eraser);
-      await tapMenuEntry(tester, 'Magnetic lasso');
-      expect(_menuTool(tester), ToolType.magneticLasso);
-      expect(_tip('Put the tool away'), findsOneWidget);
-      expect(_tip('Add to selection'), findsOneWidget);
-      await tapMenuEntry(tester, 'New group');
-      final menu = find.byType(ToolsMenuBar);
+      await _settle(tester);
       expect(
-        find.descendant(of: menu, matching: find.text('New group')),
-        size.width < 700 ? findsNothing : findsOneWidget,
+        find.byType(ToolsMenuBar),
+        narrow ? findsNothing : findsOneWidget,
+        reason: 'closes after a pick only when it is not pinned',
       );
+      await openTools(tester);
+      await _tap(tester, find.byKey(const ValueKey('toolbarPin')));
+      await _settle(tester);
+      await tapMenuEntry(tester, 'Magnetic lasso');
+      await _settle(tester);
+      expect(_menuTool(tester), ToolType.magneticLasso);
+      expect(find.byType(ToolsMenuBar), narrow ? findsOneWidget : findsNothing);
+      expect(_tip('Add to selection'), findsOneWidget);
+      final layers = editorOf(tester).doc.allLayers.length;
+      await tapMenuEntry(tester, 'New group');
+      expect(editorOf(tester).doc.allLayers.length, layers + 1);
+      // the header button closes the panel
+      await openTools(tester);
+      await _tap(tester, find.byKey(const ValueKey('toolbarToggle')));
+      await _settle(tester);
+      expect(find.byType(ToolsMenuBar), findsNothing);
+      expect(tester.takeException(), isNull);
+      ToolbarPrefs.instance.reset();
+    });
+
+    testWidgets('$label: the tools panel hides what cannot be used', (
+      tester,
+    ) async {
+      ToolbarPrefs.instance.reset();
+      await _boot(tester, size);
+      await openTools(tester);
+      final deselect = find.byKey(const ValueKey('menu.Deselect'));
+      expect(deselect, findsNothing);
+      editorOf(tester).selectAll();
+      await _settle(tester);
+      expect(deselect, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('$label: every menu entry has its own icon; the wheel '
-        'scrolls the menu', (tester) async {
+    testWidgets('$label: opening the tools panel keeps the zoom', (
+      tester,
+    ) async {
+      ToolbarPrefs.instance.reset();
       await _boot(tester, size);
-      final menu = find.byType(ToolsMenuBar);
-      final position = tester
-          .state<ScrollableState>(
-            find.descendant(of: menu, matching: find.byType(Scrollable)),
-          )
-          .position;
-      final icons = <String, IconData>{};
-      final mouse = TestPointer(1, PointerDeviceKind.mouse);
-      mouse.hover(tester.getCenter(menu));
-      while (true) {
-        final buttons = find.descendant(
-          of: menu,
-          matching: find.byType(GlassButton),
-        );
-        for (final b in tester.widgetList<GlassButton>(buttons)) {
-          icons[b.tooltip] = b.icon!;
-        }
-        final before = position.pixels;
-        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 300)));
-        await tester.pump();
-        if (position.pixels == before) break;
+      await _settle(tester);
+      final c = editorOf(tester);
+      c.viewScale *= 2;
+      final scale = c.viewScale;
+      for (var i = 0; i < 2; i++) {
+        await _tap(tester, find.byKey(const ValueKey('toolbarToggle')));
+        await _settle(tester);
+        expect(c.viewScale, scale);
       }
-      expect(position.pixels, position.maxScrollExtent);
-      expect(
-        icons.keys,
-        containsAll(['Move / Pan', 'Select all', 'Flatten image']),
+      ToolbarPrefs.instance.reset();
+    });
+
+    testWidgets('$label: every tools entry has its own icon', (tester) async {
+      ToolbarPrefs.instance.reset();
+      await _boot(tester, size);
+      await openTools(tester);
+      editorOf(tester).selectAll();
+      await _settle(tester);
+      final buttons = find.descendant(
+        of: find.byType(ToolsMenuBar),
+        matching: find.byType(GlassButton),
       );
-      expect(icons.length, greaterThan(40));
+      final icons = <String, IconData>{
+        for (final b in tester.widgetList<GlassButton>(buttons))
+          b.tooltip: b.icon!,
+      };
+      expect(icons.length, greaterThan(size.width < 600 ? 40 : 25));
       expect(icons.values.toSet().length, icons.length, reason: '$icons');
     });
+
+    if (size.width > 600) {
+      testWidgets('$label: the wheel scrolls the ribbon to its end', (
+        tester,
+      ) async {
+        ToolbarPrefs.instance.reset();
+        await _boot(tester, const Size(1000, 900));
+        final menu = find.byType(ToolsMenuBar);
+        final position = tester
+            .state<ScrollableState>(
+              find.descendant(of: menu, matching: find.byType(Scrollable)),
+            )
+            .position;
+        final mouse = TestPointer(1, PointerDeviceKind.mouse);
+        mouse.hover(tester.getCenter(menu));
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 5000)));
+        await tester.pump();
+        expect(position.pixels, greaterThan(0));
+        expect(position.pixels, position.maxScrollExtent);
+      });
+    }
 
     testWidgets('$label: tapping a layer opens its controls; layer style '
         'has a tab per style', (tester) async {

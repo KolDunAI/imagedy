@@ -7,6 +7,7 @@ import 'package:multiedy/main.dart';
 import 'package:multiedy/model/document.dart';
 import 'package:multiedy/state/editor_controller.dart';
 import 'package:multiedy/ui/color_swatches.dart';
+import 'package:multiedy/ui/layer_dock.dart';
 
 Future<EditorController> _boot(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
@@ -25,8 +26,11 @@ Future<void> _settle(WidgetTester tester) async {
 
 Finder _tile(PhotoLayer l) => find.byKey(ValueKey('layerTile.${l.id}'));
 Finder _name(PhotoLayer l) => find.byKey(ValueKey('layerName.${l.id}'));
-Finder _tip(String s) =>
-    find.byWidgetPredicate((w) => w is GlassButton && w.tooltip == s);
+/// A button of the layer dock: the tools panel has some of the same commands.
+Finder _tip(String s) => find.descendant(
+  of: find.byType(LayerDock),
+  matching: find.byWidgetPredicate((w) => w is GlassButton && w.tooltip == s),
+);
 final _controls = find.byKey(const ValueKey('layerControls'));
 final _field = find.byKey(const ValueKey('layerNameField'));
 
