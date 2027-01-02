@@ -210,7 +210,7 @@ GlassShape _dropShape({
   final ease = t * t * (3 - 2 * t) * GlassParam.meltStraighten.value;
   final wide = math.max(
     cross,
-    math.min(room, math.min(boxCross * 2, cross * 3.4)),
+    math.min(room, math.min(boxCross * 2, cross * (vertical ? 2 : 3.4))),
   );
   final c = cross + (wide - cross) * ease;
   final l = math.max(along, c);
@@ -241,7 +241,9 @@ GlassShape _dropShape({
 /// Края вертикальной прокрутки, с которыми сливается стекло внутри: обернуть
 /// сам список. Всё невысокое стекло (кнопки, поля, плитки, строки) у
 /// верхнего и нижнего края упирается в него с зазором, распрямляется и
-/// перетекает в него так же, как в [EdgeMelt]. Раскладка не меняется.
+/// перетекает в него так же, как в [EdgeMelt]. Если у списка нет своего
+/// стеклянного контейнера (док над холстом), сливаться не с чем: стекло
+/// сжимается у края скруглённым. Раскладка не меняется.
 class MeltEdges extends StatelessWidget {
   const MeltEdges({super.key, required this.child});
   final Widget child;
@@ -362,11 +364,34 @@ class RenderMeltEdges extends RenderProxyBox implements MeltHost {
     final t = (cut / (r.height + GlassParam.meltGap.value)).clamp(0.0, 1.0);
     final back = Matrix4.tryInvert(s.getTransformTo(view));
     if (back == null) return null;
-    final (box, round) = _glassAround(view);
+    final around = _glassAround(view);
+    final (box, round) = around ?? (Offset.zero & view.size, 0.0);
     final scale = s.size.height / r.height;
     Rect local(Rect r) => MatrixUtils.transformRect(back, r);
     final wall = start ? box.top : box.bottom;
     final edge = local(Rect.fromLTRB(0, wall, 1, wall)).top;
+    if (around == null) {
+      // стенки здесь нет, сливаться не с чем: блок сжимается у края,
+      // оставаясь скруглённым со всех сторон
+      final whole = local(r.shift(Offset(0, start ? cut : -cut)));
+      final h = whole.height * (1 - t);
+      final w = whole.width * (1 - t * t);
+      return (
+        rect: Rect.fromLTWH(
+          whole.center.dx - w / 2,
+          start ? whole.top : whole.bottom - h,
+          w,
+          h,
+        ),
+        radius: math.min(s.radius, h / 2),
+        side: start ? -1 : 1,
+        wall: local(box.inflate(60)),
+        wallRadius: 0,
+        blend: 0,
+        melt: t,
+        vertical: true,
+      );
+    }
     return _dropShape(
       r: local(r.shift(Offset(0, start ? cut : -cut))),
       radius: s.radius,
@@ -398,8 +423,8 @@ class RenderMeltEdges extends RenderProxyBox implements MeltHost {
     return half * 2;
   }
 
-  /// Стекло, край которого совпадает с краями прокрутки; иначе она сама.
-  static (Rect, double) _glassAround(RenderBox view) {
+  /// Стекло, край которого совпадает с краями прокрутки; null — его нет.
+  static (Rect, double)? _glassAround(RenderBox view) {
     final own = Offset.zero & view.size;
     for (
       RenderObject? up = view.parent;
@@ -422,7 +447,7 @@ class RenderMeltEdges extends RenderProxyBox implements MeltHost {
       };
       if (radius > 0) return (r, math.min(radius, r.shortestSide / 2));
     }
-    return (own, 0);
+    return null;
   }
 }
 
