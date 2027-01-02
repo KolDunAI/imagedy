@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:multiedy/engine/adjustments.dart';
 import 'package:multiedy/engine/blend.dart';
+import 'package:multiedy/engine/color_grade.dart';
 import 'package:multiedy/engine/paint_ops.dart' show pixelAt, setPx;
 import 'package:multiedy/io/open_image.dart';
 import 'package:multiedy/model/document.dart';
@@ -30,6 +31,10 @@ void main() {
     top.extentX = -10;
     final adj = PhotoLayer.adjustmentLayer()
       ..adjustment!.tone.exposure = 0.7
+      ..adjustment!.tone.shadows = 0.4
+      ..adjustment!.colors[ColorBand.blue].contrast = 0.3
+      ..adjustment!.grading[ToneRange.highlights].hue = 50
+      ..adjustment!.grading[ToneRange.highlights].saturation = 0.2
       ..adjustment!.curves = CurvesAdjustment(const [
         Offset(0, 0),
         Offset(0.5, 0.7),
@@ -52,6 +57,12 @@ void main() {
     expect(t.effects.shadow.blur, 3);
     expect(t.extentX, -10);
     expect(back.layers.last.adjustment!.tone.exposure, 0.7);
+    final a = back.layers.last.adjustment!;
+    expect(a.tone.shadows, 0.4);
+    expect(a.colors[ColorBand.blue].contrast, 0.3);
+    expect(a.colors[ColorBand.red].isIdentity, isTrue);
+    expect(a.grading[ToneRange.highlights].hue, 50);
+    expect(a.grading[ToneRange.highlights].saturation, 0.2);
     expect(back.layers.last.adjustment!.curves.points[1].dy, 0.7);
     expect(pixelAt(back.layers.first.image, 0, 0).r, 255);
     final info = await peekProject(dir);

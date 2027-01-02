@@ -8,7 +8,9 @@ import 'package:image/image.dart' as img;
 
 import '../ai/image_generator.dart';
 import '../engine/background.dart';
+import '../engine/adjustments.dart';
 import '../engine/blend.dart';
+import '../engine/color_grade.dart';
 import '../engine/filters.dart';
 import '../engine/selection.dart';
 import '../engine/transform_ops.dart' show quadIsConvex;
@@ -53,6 +55,15 @@ Map<String, dynamic> _num(String description, [num? min, num? max]) => {
   'description': description,
   'minimum': ?min,
   'maximum': ?max,
+};
+Map<String, dynamic> _object(
+  String description,
+  Map<String, dynamic> properties,
+) => {
+  'type': 'object',
+  'description': description,
+  'properties': properties,
+  'additionalProperties': false,
 };
 Map<String, dynamic> _str(String description) => {
   'type': 'string',
@@ -100,6 +111,23 @@ class _EditorTools {
     if (v is! num || !v.isFinite)
       throw McpToolError('"$key" must be a number.');
     return v.toDouble();
+  }
+
+  /// Entries of a nested argument {name: {…}}, by the enum the names come from.
+  Map<T, Map<String, dynamic>> _parts<T extends Enum>(
+    Map<String, dynamic> a,
+    String key,
+    List<T> values,
+  ) {
+    final v = a[key];
+    if (v == null) return const {};
+    if (v is! Map) throw McpToolError('"$key" must be an object.');
+    return {
+      for (final e in v.entries)
+        _oneOf(values, e.key, key): e.value is Map
+            ? Map<String, dynamic>.from(e.value as Map)
+            : throw McpToolError('"$key.${e.key}" must be an object.'),
+    };
   }
 
   T _oneOf<T extends Enum>(List<T> values, Object? name, String key) {
@@ -223,7 +251,7 @@ class _EditorTools {
       'children_bottom_to_top': [for (final k in l.children!) _layerJson(k)],
   };
 
-  Map<String, dynamic> _adjustmentJson(dynamic adjustment) {
+  Map<String, dynamic> _adjustmentJson(AdjustmentSettings adjustment) {
     final t = adjustment.tone, l = adjustment.levels;
     return {
       'temperature': t.temperature,
@@ -231,11 +259,34 @@ class _EditorTools {
       'exposure': t.exposure,
       'brightness': t.brightness,
       'contrast': t.contrast,
+      'highlights': t.highlights,
+      'shadows': t.shadows,
       'saturation': t.saturation,
       'hue': t.hue,
       'black_point': l.inBlack,
       'white_point': l.inWhite,
       'gamma': l.gamma,
+      if (!adjustment.colors.isIdentity)
+        'colors': {
+          for (final b in ColorBand.values)
+            if (!adjustment.colors[b].isIdentity)
+              b.name: {
+                'hue': adjustment.colors[b].hue,
+                'saturation': adjustment.colors[b].saturation,
+                'brightness': adjustment.colors[b].brightness,
+                'contrast': adjustment.colors[b].contrast,
+              },
+        },
+      if (!adjustment.grading.isIdentity)
+        'grading': {
+          for (final r in ToneRange.values)
+            if (!adjustment.grading[r].isIdentity)
+              r.name: {
+                'hue': adjustment.grading[r].hue,
+                'saturation': adjustment.grading[r].saturation,
+                'brightness': adjustment.grading[r].brightness,
+              },
+        },
     };
   }
 
@@ -402,7 +453,8 @@ class _EditorTools {
       title: 'Set colour correction',
       description:
           'Changes values of an adjustment layer; omitted ones stay. Neutral '
-          'is 0, except saturation 1, gamma 1, white_point 255.',
+          'is 0, except saturation 1 (0 in grading), gamma 1, white_point '
+          '255.',
       properties: {
         'layer_id': _layerSchema,
         'temperature': _num('-1 cool .. 1 warm', -1, 1),
@@ -410,6 +462,25 @@ class _EditorTools {
         'exposure': _num('Stops', -2, 2),
         'brightness': _num('', -1, 1),
         'contrast': _num('', -1, 1),
+        'highlights': _num('Light areas: -1 darker .. 1 brighter', -1, 1),
+        'shadows': _num('Dark areas: -1 darker .. 1 brighter', -1, 1),
+        'colors': _object('Corrections of single colours of the picture', {
+          for (final b in ColorBand.values)
+            b.name: _object(b.label, {
+              'hue': _num('Shift in degrees', -180, 180),
+              'saturation': _num('0 grey, 1 unchanged, 2 double', 0, 2),
+              'brightness': _num('', -1, 1),
+              'contrast': _num('', -1, 1),
+            }),
+        }),
+        'grading': _object('Tint and brightness by tonal range', {
+          for (final r in ToneRange.values)
+            r.name: _object(r.label, {
+              'hue': _num('Colour of the tint in degrees', 0, 360),
+              'saturation': _num('Strength of the tint', 0, 1),
+              'brightness': _num('', -1, 1),
+            }),
+        }),
         'saturation': _num('0 grey, 1 unchanged, 2 double', 0, 2),
         'hue': _num('Degrees', -180, 180),
         'black_point': _num('Input level that becomes black', 0, 250),
@@ -948,13 +1019,44 @@ class _EditorTools {
     if (white <= black) {
       throw const McpToolError('white_point must be above black_point.');
     }
+    // everything is read before the first change, so an error changes nothing
+    final colors = adjustment.colors.clone();
+    for (final MapEntry(key: band, value: v) in _parts(
+      a,
+      'colors',
+      ColorBand.values,
+    ).entries) {
+      final s = colors[band];
+      s
+        ..hue = _d(v, 'hue', s.hue).clamp(-180, 180)
+        ..saturation = _d(v, 'saturation', s.saturation).clamp(0, 2)
+        ..brightness = _d(v, 'brightness', s.brightness).clamp(-1, 1)
+        ..contrast = _d(v, 'contrast', s.contrast).clamp(-1, 1);
+    }
+    final grading = adjustment.grading.clone();
+    for (final MapEntry(key: range, value: v) in _parts(
+      a,
+      'grading',
+      ToneRange.values,
+    ).entries) {
+      final s = grading[range];
+      s
+        ..hue = _d(v, 'hue', s.hue).clamp(0, 360)
+        ..saturation = _d(v, 'saturation', s.saturation).clamp(0, 1)
+        ..brightness = _d(v, 'brightness', s.brightness).clamp(-1, 1);
+    }
     c.pushHistory();
+    adjustment
+      ..colors = colors
+      ..grading = grading;
     t
       ..temperature = get('temperature', t.temperature, -1, 1)
       ..tint = get('tint', t.tint, -1, 1)
       ..exposure = get('exposure', t.exposure, -2, 2)
       ..brightness = get('brightness', t.brightness, -1, 1)
       ..contrast = get('contrast', t.contrast, -1, 1)
+      ..highlights = get('highlights', t.highlights, -1, 1)
+      ..shadows = get('shadows', t.shadows, -1, 1)
       ..saturation = get('saturation', t.saturation, 0, 2)
       ..hue = get('hue', t.hue, -180, 180);
     l

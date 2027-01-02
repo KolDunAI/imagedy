@@ -4,6 +4,7 @@ import 'dart:ui' show Offset;
 import 'package:image/image.dart' as img;
 
 import 'blend.dart';
+import 'color_grade.dart';
 import 'selection.dart';
 
 /// A tone curve: control points in the unit square (x = input, y = output),
@@ -133,13 +134,15 @@ class LevelsAdjustment {
 }
 
 /// Tone / white-balance block ("tone balance"): temperature & tint gains,
-/// exposure, brightness, contrast and saturation.
+/// exposure, brightness, contrast, highlights, shadows and saturation.
 class ToneAdjustment {
   double temperature = 0; // -1 (cool) .. 1 (warm)
   double tint = 0; // -1 (magenta) .. 1 (green)
   double exposure = 0; // stops, -2..2
   double brightness = 0; // -1..1
   double contrast = 0; // -1..1
+  double highlights = 0; // -1 (recover) .. 1 (brighter)
+  double shadows = 0; // -1 (deeper) .. 1 (open up)
   double saturation = 1; // 0..2
   double hue = 0; // degrees, -180..180
 
@@ -150,6 +153,8 @@ class ToneAdjustment {
     ..exposure = exposure
     ..brightness = brightness
     ..contrast = contrast
+    ..highlights = highlights
+    ..shadows = shadows
     ..saturation = saturation;
 
   bool get isIdentity =>
@@ -158,6 +163,8 @@ class ToneAdjustment {
       exposure == 0 &&
       brightness == 0 &&
       contrast == 0 &&
+      highlights == 0 &&
+      shadows == 0 &&
       saturation == 1 &&
       hue == 0;
 
@@ -180,6 +187,21 @@ class ToneAdjustment {
     r = ((r + br - 0.5) * cf) + 0.5;
     g = ((g + br - 0.5) * cf) + 0.5;
     b = ((b + br - 0.5) * cf) + 0.5;
+    // Highlights / shadows: bend one end of the luma scale; black, white
+    // and the other end stay.
+    if (highlights != 0 || shadows != 0) {
+      final l = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 1.0);
+      final u = 1 - l;
+      (r, g, b) = relight(
+        r,
+        g,
+        b,
+        l,
+        l +
+            shadows * (shadows > 0 ? 1.6 : 1) * l * u * u * u +
+            highlights * (highlights < 0 ? 1.6 : 1) * u * l * l * l,
+      );
+    }
     // Saturation via luma lerp.
     if (saturation != 1) {
       final l = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -213,24 +235,32 @@ class ToneAdjustment {
 }
 
 /// All colour corrections of one adjustment layer, applied in order
-/// tone → levels → curves. A fresh instance is the identity.
+/// tone → single colours → colour grading → levels → curves. A fresh instance is the identity.
 class AdjustmentSettings {
   AdjustmentSettings({
     ToneAdjustment? tone,
     LevelsAdjustment? levels,
     CurvesAdjustment? curves,
+    ColorMixer? colors,
+    ColorGrading? grading,
   }) : tone = tone ?? ToneAdjustment(),
        levels = levels ?? LevelsAdjustment(),
-       curves = curves ?? CurvesAdjustment();
+       curves = curves ?? CurvesAdjustment(),
+       colors = colors ?? ColorMixer(),
+       grading = grading ?? ColorGrading();
 
   ToneAdjustment tone;
   LevelsAdjustment levels;
   CurvesAdjustment curves;
+  ColorMixer colors;
+  ColorGrading grading;
 
   AdjustmentSettings clone() => AdjustmentSettings(
     tone: tone.clone(),
     levels: levels.clone(),
     curves: curves.clone(),
+    colors: colors.clone(),
+    grading: grading.clone(),
   );
 
   bool get levelsIdentity =>
@@ -244,7 +274,20 @@ class AdjustmentSettings {
     return true;
   }
 
-  bool get isIdentity => tone.isIdentity && levelsIdentity && curvesIdentity;
+  bool get isIdentity =>
+      tone.isIdentity &&
+      colors.isIdentity &&
+      grading.isIdentity &&
+      levelsIdentity &&
+      curvesIdentity;
+
+  /// The steps before the channel curves, in order; those that change
+  /// nothing are left out. Valid until a setting changes.
+  List<Rgba Function(Rgba)> buildColorSteps() => [
+    if (!tone.isIdentity) tone.apply,
+    if (!colors.isIdentity) colors.compile(),
+    if (!grading.isIdentity) grading.compile(),
+  ];
 
   /// Levels followed by curves as one per-channel LUT; null = identity.
   List<int>? buildChannelLut() {

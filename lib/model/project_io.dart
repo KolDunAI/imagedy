@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 
 import '../engine/adjustments.dart';
 import '../engine/blend.dart';
+import '../engine/color_grade.dart';
 import '../engine/effects.dart';
 import 'document.dart';
 
@@ -132,6 +133,8 @@ Map<String, dynamic> _adjToJson(AdjustmentSettings a) => {
     'exposure': a.tone.exposure,
     'brightness': a.tone.brightness,
     'contrast': a.tone.contrast,
+    'highlights': a.tone.highlights,
+    'shadows': a.tone.shadows,
     'saturation': a.tone.saturation,
     'hue': a.tone.hue,
   },
@@ -143,6 +146,24 @@ Map<String, dynamic> _adjToJson(AdjustmentSettings a) => {
   'curves': [
     for (final p in a.curves.points) [p.dx, p.dy],
   ],
+  'colors': {
+    for (final b in ColorBand.values)
+      if (!a.colors[b].isIdentity)
+        b.name: {
+          'hue': a.colors[b].hue,
+          'saturation': a.colors[b].saturation,
+          'brightness': a.colors[b].brightness,
+          'contrast': a.colors[b].contrast,
+        },
+  },
+  'grading': {
+    for (final r in ToneRange.values)
+      r.name: {
+        'hue': a.grading[r].hue,
+        'saturation': a.grading[r].saturation,
+        'brightness': a.grading[r].brightness,
+      },
+  },
 };
 
 AdjustmentSettings _adjFromJson(Map<String, dynamic>? j) {
@@ -155,6 +176,8 @@ AdjustmentSettings _adjFromJson(Map<String, dynamic>? j) {
     ..exposure = _d(t['exposure'], 0)
     ..brightness = _d(t['brightness'], 0)
     ..contrast = _d(t['contrast'], 0)
+    ..highlights = _d(t['highlights'], 0)
+    ..shadows = _d(t['shadows'], 0)
     ..saturation = _d(t['saturation'], 1)
     ..hue = _d(t['hue'], 0);
   final l = j['levels'] as Map<String, dynamic>? ?? const {};
@@ -162,6 +185,23 @@ AdjustmentSettings _adjFromJson(Map<String, dynamic>? j) {
     ..inBlack = _i(l['inBlack'], 0)
     ..inWhite = _i(l['inWhite'], 255)
     ..gamma = _d(l['gamma'], 1);
+  final colors = j['colors'] as Map<String, dynamic>? ?? const {};
+  for (final b in ColorBand.values) {
+    final v = colors[b.name] as Map<String, dynamic>? ?? const {};
+    a.colors[b]
+      ..hue = _d(v['hue'], 0)
+      ..saturation = _d(v['saturation'], 1)
+      ..brightness = _d(v['brightness'], 0)
+      ..contrast = _d(v['contrast'], 0);
+  }
+  final grading = j['grading'] as Map<String, dynamic>? ?? const {};
+  for (final r in ToneRange.values) {
+    final v = grading[r.name] as Map<String, dynamic>? ?? const {};
+    a.grading[r]
+      ..hue = _d(v['hue'], 0)
+      ..saturation = _d(v['saturation'], 0)
+      ..brightness = _d(v['brightness'], 0);
+  }
   final c = j['curves'];
   if (c is List && c.length >= 2) {
     a.curves = CurvesAdjustment([

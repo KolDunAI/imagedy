@@ -21,6 +21,7 @@ class LabeledSlider extends StatefulWidget {
     this.divisions,
     this.stacked = false,
     this.editable = false,
+    this.activeColor,
   });
 
   final String label;
@@ -36,6 +37,9 @@ class LabeledSlider extends StatefulWidget {
 
   /// The value can be typed in (tap it).
   final bool editable;
+
+  /// Colour of the filled part of the track.
+  final Color? activeColor;
 
   @override
   State<LabeledSlider> createState() => _LabeledSliderState();
@@ -62,6 +66,7 @@ class _LabeledSliderState extends State<LabeledSlider> {
       min: w.min,
       max: w.max,
       divisions: w.divisions,
+      activeColor: w.activeColor,
       onChanged: w.onChanged,
       onChangeStart: () => _solo.currentState?.begin(),
       onChangeEnd: () => _solo.currentState?.end(),

@@ -178,6 +178,29 @@ void main() {
     expect(editor!.doc.layers.length, 1);
     await client.call('undo', {'steps': 2, 'redo': true});
     expect(editor!.doc.layers.last.adjustment!.tone.exposure, -1);
+    final correction = editor!.doc.layers.last.id;
+    final graded = await client.call('set_adjustment', {
+      'layer_id': correction,
+      'shadows': 0.3,
+      'colors': {
+        'blue': {'saturation': 1.5},
+      },
+      'grading': {
+        'highlights': {'hue': 40, 'saturation': 0.2},
+      },
+    });
+    final adjustment = graded['layer']['adjustment'];
+    expect(adjustment['exposure'], -1);
+    expect(adjustment['shadows'], 0.3);
+    expect(adjustment['colors']['blue']['saturation'], 1.5);
+    expect(adjustment['grading']['highlights']['hue'], 40);
+    expect(
+      await client.error('set_adjustment', {
+        'layer_id': correction,
+        'colors': {'pink': <String, dynamic>{}},
+      }),
+      contains('magenta'),
+    );
 
     final view = await client.raw('view_canvas', {'show_selection': true});
     final shot = img.decodeJpg(

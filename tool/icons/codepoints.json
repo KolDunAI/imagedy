@@ -166,5 +166,7 @@
  "info": 60324,
  "busy": 60325,
  "download": 60326,
- "onDevice": 60327
+ "onDevice": 60327,
+ "colorMix": 60328,
+ "colorGrading": 60329
 }

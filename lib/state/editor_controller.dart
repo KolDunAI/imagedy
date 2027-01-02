@@ -392,6 +392,9 @@ class EditorController extends ChangeNotifier {
   double viewScale = 1;
   Offset viewOffset = Offset.zero;
 
+  /// Point of the document under a point of the window; set by the canvas.
+  Offset Function(Offset global)? globalToDoc;
+
   // --- AI ------------------------------------------------------------------
   final MobileSamSegmenter _segmenter = MobileSamSegmenter();
   final Sam2Segmenter _sam2 = Sam2Segmenter();
