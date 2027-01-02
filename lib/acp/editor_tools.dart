@@ -1176,7 +1176,7 @@ class _EditorTools {
         ..brushOpacity = old.$3
         ..brushBlend = old.$4
         ..foregroundArgb = old.$5
-        ..pingView();
+        ..poke();
     }
   }
 

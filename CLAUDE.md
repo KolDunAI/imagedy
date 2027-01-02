@@ -29,7 +29,7 @@ flutter pub get
 flutter run                       # Windows desktop or Android device/emulator
 flutter devices                   # list targets
 flutter analyze                   # must stay error-free (info lints remain only in copied glass widgets)
-flutter test                      # 267 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
+flutter test                      # 270 tests: engine (pure Dart), layers/compositing, widget flows, AI smoke
 flutter test test/engine_test.dart --plain-name "multiply of mid greys"   # single test
 flutter build windows --debug     # verified
 flutter build apk --debug         # verified (223 MB; bundles 44 MB ONNX models)
@@ -127,7 +127,7 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             enters/leaves groups (Ctrl+[ ]), clip toggle
                             (Ctrl+Alt+G), painting refused on groups/adjust.
   ui/
-    editor_screen.dart      Shell: header (file/export/theme), top menu strip
+    editor_screen.dart      Shell: header (file/export/theme), tools panel
                             (ToolsMenuBar), SelectionBar under it while a
                             selection tool is active, left tools dock
                             (StretchDock: red Deselect pinned on top, undo/
@@ -139,22 +139,31 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             magnetic lasso sessions), shortcuts, dialogs.
                             Narrow (<600): quick tools = bottom strip.
                             A root Listener feeds _dockPointer (docks stretch).
-    tools_menu.dart         ToolsMenuBar: every tool/command in ONE horizontal
-                            scrolling list, no submenus (groups split by thin
-                            lines; captions from 700 dp, below it icons only,
-                            so every entry needs its own icon);
-                            at the edge a button narrows, then melts into it
-                            (EdgeMelt in glass_ui);
+    tools_menu.dart         ToolsMenuBar, the tools panel, as in BlueSketchy:
+                            from 600 dp a ribbon (groups of round buttons, the
+                            group's name opens a glass menu with all of it),
+                            narrower a sheet with every entry as a grid by
+                            group. Opened by the "Tools" button in the header,
+                            pinned = stays open after a pick; remembered per
+                            width class (state/toolbar_prefs.dart; wide starts
+                            open and pinned). Entries that cannot be used are
+                            not shown; no captions, so every entry needs its
+                            own icon; at the edge a button melts into it
+                            (EdgeMelt in glass_ui; vertical lists: wrap the
+                            scroll view in MeltEdges);
                             SelectionBar: selection tools + boolean modes +
                             select all/invert + red Deselect; toolIcon().
     layer_dock.dart         Layers as a right-edge StretchDock: rounded thumbs
                             with the doc aspect ratio, stretch toward pointer
-                            (name + mask shown); tap = activate + open: its
-                            commands (_actions, most used first) appear in the
-                            row, as many as fit (_rowRoom), the rest under the
+                            (name, mask and commands shown); the commands
+                            (_actions, most used first) are in the row, as many
+                            as fit (_rowRoom), and act on that layer even if it
+                            is not active; press the layer, slide sideways to a
+                            command, release = run it (_slideLayer);
+                            tap = activate + open: the rest under the
                             opacity and blend controls that slide out below
                             (StretchDock.overhang). Double tap on the name =
-                            edit in place; hold + move (mouse: move) = drag in
+                            edit in place; hold + move up / down (mouse: move) = drag in
                             the stack (EditorController.moveLayers); hold =
                             select, longer hold = menu, both on release.
                             One "+" button on top: layer / group / adjustment /
@@ -170,7 +179,15 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             dimming (adjustment, layer style)
     composite_feed.dart     Canvas picture: one at a time, every finished one
                             is shown; smaller while EditorController.liveEdit
-                            (engine/preview.dart), full size on release
+                            (engine/preview.dart), full size on release.
+                            Open adjustment layer (EditorController.adjusting):
+                            drawn on the GPU, exact picture follows
+    adjustment_gpu.dart     That GPU path: shaders/adjust.frag applies the whole
+                            layer as a 33³ colour table over images uploaded
+                            once; engine/adjust_plan.dart splits the stack or
+                            says null (blend modes above, faded group) = the
+                            compositor does it; engine/parallel.dart composites
+                            in strips on several isolates
     adjustment_panel.dart   Adjustment-layer properties (Tone/Colors/Grading/
                             Levels/Curves), opened from the layer controls ("Adjustment…").
                             Colors edits whole groups of similar colours; the
@@ -194,11 +211,16 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
 Key invariants:
 
 - **Pixels live in `package:image` `img.Image` RGBA buffers.** Every layer is a full-canvas buffer (no offsets) — selection/copy/cut math assumes same-size masks. Composite is recomputed from `EditorController.revision` and cached as a `dart:ui` image in `CompositeFeed`; during a brush stroke the canvas painter draws a preview overlay and the layer is only stamped on pointer-up (`commitBrushStroke`).
+- **Adjustment colours have one source:** `AdjustmentSettings.buildMap()`; the GPU table is made from it, so a new correction needs no shader work. Change settings of a layer through `editAdjustment`; any other change must go through `_touch` (`contentRevision`), or the GPU keeps old layers.
 - **History = deep-cloned document snapshots** taken *before* destructive ops (`pushHistory()`), capped at 15. Any new destructive op must push first.
 - **Canvas input** is a raw `Listener` (not gesture recognizers) supporting touch/mouse/stylus simultaneously: two pointers = pinch/pan (cancels stroke), stylus hover/down enables palm rejection for finger drawing (design §7), wheel = zoom, middle/right-drag = pan. Coordinates go through `viewScale`/`viewOffset` in the controller.
 - **Few draw calls on the canvas:** the whole painter is replayed by the graphics card on every frame, even when only the pointer moves. Never draw a grid or an outline with a call per cell or pixel (8000 rectangles of the checkerboard cost 65 ms a frame on Windows): `paintCheckerboard` (`lib/ui/checkerboard.dart`), `drawRawPoints`, one path. No timer may ask for frames when nothing on the screen changes.
+- **One snapshot for all the glass:** every backdrop snapshot copies the whole screen (29 of them per frame overheated the phone). The editor is one `LensGroup(floor: true)`, `LensFloor` takes the snapshot right above the canvas and all glass uses it, so first-level glass must not overlap other glass; what slides over it (open layer panel, agent chat) goes into a plain `LensGroup`. Check: `flutter test --enable-impeller test/glass_snapshot_test.dart` (the real shaders run there; it is skipped without the flag).
+- **Panning rebuilds nothing:** pan, zoom and the transform frame notify `EditorController.view` (`pingView()`), which only the canvas listens to; controller listeners rebuild the whole editor.
 - **Glass UI** comes from the copied BlueSketchy widgets via the `material_ui` package (every UI file imports `package:material_ui/material_ui.dart`, not `material.dart`) — header/dock/panels are `GlassCard`/`GlassButton`/`GlassSegmented`, dialogs `GlassDialog`, menus `showGlassMenu`. Colors come from `GlassScope.paletteOf(context)` roles, never hard-coded in new widgets. The editor root needs a `Material` ancestor (InkWells in segmented/buttons).
 - **Text on glass:** `AdaptiveBackdrop` in `_canvasArea` samples the canvas and aurora (1/12 size, at most ~10 times a second); through `AdaptiveInk` a `GlassButton` switches as a whole, like small Liquid Glass elements in iOS: light glass with dark text over a light picture, dark glass with light text over a dark one (`GlassSegmented`: text only). Cards, menus and dialogs keep the theme. Wrap other text that sits on glass in `AdaptiveInk` too; nothing that uses it may be inside `AdaptiveBackdrop`.
+- **Unavailable = not shown** (user rule): `GlassButton` / `GlassTextButton` without an action, disabled `StretchDockItem`s and menu entries take no space, and a `GlassCard` whose whole content is hidden goes away too. `showDisabled: true` only where a button is off for a moment (loading). In tests, put the editor into a state where the command works before looking for it.
+- **Press, slide, release:** buttons inside `SlideSelect` (`packages/glass_ui/lib/src/slide_select.dart`; `StretchDock` has it built in) highlight under a pressed pointer and work on release; a finger scrolls the list unless it holds first. Own gestures use `SlideSelection.update` / `release`.
 - **Layout:** canvas is the main content and fills the screen under floating UI; `WidthClass.of(constraints.maxWidth)` (<600 narrow: tools strip at the bottom; ≥600: tools dock on the left). Layers dock always on the right. Docks (`StretchDock` in glass_ui) pass touches on empty space to the canvas. All scroll containers clip (Clip.hardEdge). Narrow and wide layouts are regression-tested.
 - **Buttons press only on their visible shape:** `GlassButton` keeps a 48 dp layout box but hit-tests the face only; proximity press is off (`kGlassProximityPress = false`) and `MagneticMorph` transforms paint only (`transformHitTests: false`).
 

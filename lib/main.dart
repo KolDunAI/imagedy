@@ -16,6 +16,7 @@ import 'model/project_io.dart';
 import 'projects/project_library.dart';
 import 'projects/projects_screen.dart';
 import 'state/brush_prefs.dart';
+import 'state/toolbar_prefs.dart';
 import 'ui/editor_screen.dart';
 import 'ui/glass_settings.dart';
 
@@ -27,6 +28,7 @@ Future<void> main(List<String> args) async {
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   await MultiedySettings.load();
   await BrushPrefs.instance.load();
+  await ToolbarPrefs.instance.load();
   await restoreGlassSettings();
   // --control: let an agent in for this run without changing the setting.
   await AppControl.instance.restore(force: args.contains('--control'));

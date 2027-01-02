@@ -12,7 +12,8 @@ import 'package:multiedy/main.dart';
 import 'package:multiedy/model/document.dart';
 import 'package:multiedy/model/project_io.dart';
 import 'package:multiedy/state/editor_controller.dart';
-import 'package:multiedy/ui/tools_menu.dart';
+
+import 'menu_helper.dart';
 
 const _red = (r: 200, g: 20, b: 20, a: 255);
 
@@ -325,7 +326,7 @@ void main() {
         }
       }
 
-      final c = t.widget<ToolsMenuBar>(find.byType(ToolsMenuBar)).controller;
+      final c = editorOf(t);
       Finder tip(String m) =>
           find.byWidgetPredicate((w) => w is Tooltip && w.message == m);
       Future<void> press(String m) async {

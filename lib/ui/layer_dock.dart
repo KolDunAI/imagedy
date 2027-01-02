@@ -3,11 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart'
-    show
-        kSecondaryMouseButton,
-        LongPressGestureRecognizer,
-        PointerDeviceKind,
-        VerticalDragGestureRecognizer;
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 
@@ -31,12 +27,14 @@ import 'app_icons.dart';
 /// every layer is a rounded thumbnail with the image's aspect ratio. The
 /// pointer stretches the nearest thumbnails to the left, the stretched
 /// tile shows the mask (if any) and the name. Tapping a layer makes it
-/// active and opens it: the layer commands (lock, clip, duplicate, delete,
-/// …) appear in its row, as many as fit; the rest go to the controls that
+/// active and opens it. The layer commands (lock, clip, duplicate, delete,
+/// …) are in the row of the layer under the pointer and of the open one, as
+/// many as fit: press the layer, slide to a command, release. Commands that
+/// cannot be used now are not shown. The rest go to the controls that
 /// slide out below it, between its left edge and the column of the other
 /// thumbnails (opacity, blend mode, …, and Layer style at the bottom).
-/// A double tap on the name edits it in place; hold and move (with a mouse
-/// just move) drags the layer to another place in the stack.
+/// A double tap on the name edits it in place; hold and move up or down
+/// (with a mouse just move) drags the layer to another place in the stack.
 class LayerDock extends StatefulWidget {
   const LayerDock({
     super.key,
@@ -99,14 +97,23 @@ class LayerDockState extends State<LayerDock> {
   EdgeDraggingAutoScroller? _scroller;
   bool _reopen = false;
 
+  /// What the pressed pointer does since it left its place on a layer.
+  _SlideMode? _slide;
+
+  /// It has been on a command: leaving the row no longer moves the layer.
+  bool _reached = false;
+
   /// [LayerDock.pointer] for the dock; away while a layer is dragged, so
-  /// that the rows keep still under it.
+  /// that the rows keep still under it, and unchanged while the pointer
+  /// goes to a command, so that the row stays open.
   final _pointer = ValueNotifier<Offset?>(null);
 
   EditorController get c => widget.controller;
 
-  void _pointerMoved() =>
-      _pointer.value = _drag.value == null ? widget.pointer?.value : null;
+  void _pointerMoved() {
+    if (_slide == _SlideMode.select) return;
+    _pointer.value = _drag.value == null ? widget.pointer?.value : null;
+  }
 
   @override
   void initState() {
@@ -351,7 +358,9 @@ class LayerDockState extends State<LayerDock> {
     final w = LayerDock.base + widget.grow * t;
     final isOpen = l.id == openId;
     final renaming = isOpen && _renaming == l.id;
-    final h = isOpen ? math.max(s.height + 8, 48.0) : s.height + 8;
+    final tall = math.max(s.height + 8, 48.0);
+    // the commands need some height too
+    final h = isOpen ? tall : ui.lerpDouble(s.height + 8, tall, t)!;
     final showName = w >= 120;
     final showMask = l.mask != null && w >= 100;
     final showEye = w >= 170;
@@ -387,21 +396,14 @@ class LayerDockState extends State<LayerDock> {
     final row = Row(
       mainAxisSize: MainAxisSize.max,
       children: [
-        if (showEye)
-          isOpen
-              ? _rowButton(_eyeAction(l))
-              : _miniIcon(
-                  l.visible ? AppIcons.eye : AppIcons.eyeOff,
-                  l.visible ? 'Hide layer' : 'Show layer',
-                  () => _toggleVisible(l),
-                ),
+        if (showEye) _rowButton(_eyeAction(l)),
         if (showEye && l.isGroup)
           _miniIcon(
             (_expanded[l.id] ?? true) ? AppIcons.up : AppIcons.down,
             (_expanded[l.id] ?? true) ? 'Collapse group' : 'Expand group',
             () => setState(() => _expanded[l.id] = !(_expanded[l.id] ?? true)),
           ),
-        if (isOpen && !renaming)
+        if (showEye && !renaming)
           for (final a in _actions(l).take(_rowRoom(l, w))) _rowButton(a),
         const SizedBox(width: 6),
         Expanded(
@@ -462,9 +464,8 @@ class LayerDockState extends State<LayerDock> {
         },
         onHold: () => _holdLayer(l),
         onLongHold: (at) => _holdMenu(l, at),
-        onDragStart: (at) => _dragStart(l, at),
-        onDragUpdate: _dragMove,
-        onDragEnd: _dragEnd,
+        onSlide: (from, at, canMove) => _slideLayer(l, from, at, canMove),
+        onSlideEnd: (at) => _slideEnd(l, at),
         child: SizedBox(
           width: w,
           height: h,
@@ -526,7 +527,7 @@ class LayerDockState extends State<LayerDock> {
   }
 
   // ---------------------------------------------------------------------
-  // Commands of the open layer: in its row, the rest in the controls
+  // Commands of a layer: in its row, the rest in the controls
 
   /// A touch on [child] is not a tap on the layer.
   Widget _claim(Widget child) =>
@@ -537,7 +538,7 @@ class LayerDockState extends State<LayerDock> {
   /// Space the name keeps next to the commands.
   static const _nameRoom = 88.0;
 
-  /// How many commands fit in the row of the open layer [l] at [width].
+  /// How many commands fit in the row of the layer [l] at [width].
   int _rowRoom(PhotoLayer l, double width) {
     final s = _thumbSize;
     final taken =
@@ -587,10 +588,26 @@ class LayerDockState extends State<LayerDock> {
     () => _toggleVisible(l),
   );
 
-  /// Commands of [l], the most used first: those that do not fit in the
-  /// row are taken from the end.
-  List<_LayerAction> _actions(PhotoLayer l) {
-    final many = c.selectedIds.length;
+  /// Commands of [l] that can be used now, the most used first: those that
+  /// do not fit in the row are taken from the end. On a layer outside the
+  /// selection they are about that layer alone.
+  List<_LayerAction> _actions(PhotoLayer l) => [
+    for (final a in _allActions(l))
+      if (a.onPressed != null) a,
+  ];
+
+  List<_LayerAction> _allActions(PhotoLayer l) {
+    final selected = c.isLayerSelected(l.id);
+    final many = selected ? c.selectedIds.length : 1;
+    // for commands about the selection / about the active layer
+    VoidCallback onThese(VoidCallback run) => () {
+      if (!c.isLayerSelected(l.id)) c.setActiveLayer(l.id);
+      run();
+    };
+    VoidCallback onThis(VoidCallback run) => () {
+      if (c.activeLayerId != l.id) c.setActiveLayer(l.id);
+      run();
+    };
     final maskEditing =
         c.editTarget == EditTarget.mask && c.activeLayerId == l.id;
     return [
@@ -614,14 +631,19 @@ class LayerDockState extends State<LayerDock> {
       _LayerAction(
         AppIcons.duplicate,
         many > 1 ? 'Duplicate $many layers' : 'Duplicate layer',
-        c.duplicateSelectedLayers,
+        onThese(c.duplicateSelectedLayers),
       ),
       _LayerAction(
         AppIcons.trash,
         many > 1 ? 'Delete $many layers' : 'Delete layer',
-        c.canDeleteSelected
+        (selected ? c.canDeleteSelected : c.canDeleteLayer(l))
             ? () {
-                c.deleteSelectedLayers();
+                final active = c.activeLayerId;
+                onThese(c.deleteSelectedLayers)();
+                // deleting another layer leaves the active one active
+                if (!selected && c.doc.layerById(active) != null) {
+                  c.setActiveLayer(active);
+                }
                 open(null);
               }
             : null,
@@ -635,7 +657,7 @@ class LayerDockState extends State<LayerDock> {
       _LayerAction(
         AppIcons.mergeDown,
         'Merge down',
-        c.canMergeActiveDown ? c.mergeActiveDown : null,
+        c.canMergeLayerDown(l.id) ? onThis(c.mergeActiveDown) : null,
       ),
       if (l.mask == null)
         _LayerAction(
@@ -679,11 +701,11 @@ class LayerDockState extends State<LayerDock> {
         ),
       ],
       if (l.isGroup) ...[
-        _LayerAction(AppIcons.ungroup, 'Ungroup', c.ungroupActive),
+        _LayerAction(AppIcons.ungroup, 'Ungroup', onThis(c.ungroupActive)),
         _LayerAction(
           AppIcons.rasterizeGroup,
           'Rasterize group',
-          c.rasterizeActiveGroup,
+          onThis(c.rasterizeActiveGroup),
         ),
       ],
       if (l.kind == LayerKind.text) ...[
@@ -699,12 +721,17 @@ class LayerDockState extends State<LayerDock> {
           () => c.rasterizeTextLayer(l),
         ),
       ],
-      _LayerAction(AppIcons.layerUp, 'Move up', () => c.moveActiveLayer(1)),
-      _LayerAction(
-        AppIcons.layerDown,
-        'Move down',
-        () => c.moveActiveLayer(-1),
-      ),
+      for (final (icon, tip, step) in const [
+        (AppIcons.layerUp, 'Move up', 1),
+        (AppIcons.layerDown, 'Move down', -1),
+      ])
+        _LayerAction(
+          icon,
+          tip,
+          c.canMoveLayer(l, step)
+              ? onThis(() => c.moveActiveLayer(step))
+              : null,
+        ),
     ];
   }
 
@@ -849,7 +876,45 @@ class LayerDockState extends State<LayerDock> {
   }
 
   // ---------------------------------------------------------------------
-  // Dragging a layer up or down the stack
+  // A layer held and led away: sideways to a command, up or down to
+  // another place in the stack
+
+  SlideSelection? _selection(PhotoLayer l) {
+    final tile = _tileKeys[l.id]?.currentContext;
+    return tile == null ? null : SlideSelection.maybeOf(tile);
+  }
+
+  void _slideLayer(PhotoLayer l, Offset from, Offset at, bool canMove) {
+    final d = at - from;
+    final mode = _slide ??= d.dy.abs() <= d.dx.abs()
+        ? _SlideMode.select
+        : canMove
+        ? _SlideMode.move
+        : _SlideMode.none;
+    if (mode == _SlideMode.select) {
+      if (_selection(l)?.update(at) ?? false) _reached = true;
+      final row = _tileRect(l.id);
+      if (_reached || !canMove || row == null) return;
+      if (at.dy >= row.top && at.dy <= row.bottom) return;
+      _slide = _SlideMode.move;
+    }
+    if (_slide != _SlideMode.move) return;
+    _drag.value == null ? _dragStart(l, at) : _dragMove(at);
+  }
+
+  /// Released at [at]; null: interrupted.
+  void _slideEnd(PhotoLayer l, Offset? at) {
+    final mode = _slide;
+    _slide = null;
+    _reached = false;
+    if (!mounted) return;
+    if (mode == _SlideMode.move) _dragEnd(at != null);
+    if (mode == _SlideMode.select) {
+      final s = _selection(l);
+      at == null ? s?.cancel() : s?.release(at);
+      _pointerMoved();
+    }
+  }
 
   Rect? _tileRect(String id) {
     final box = _tileKeys[id]?.currentContext?.findRenderObject();
@@ -1206,6 +1271,9 @@ class _LayerAction {
   final bool danger;
 }
 
+/// See [LayerDockState._slide].
+enum _SlideMode { select, move, none }
+
 /// Where a dragged layer would be dropped; no [anchor] = the very top or
 /// bottom of the stack.
 @immutable
@@ -1451,10 +1519,9 @@ class ThumbPainter extends CustomPainter {
       old.image != image || old.visible != visible;
 }
 
-/// Tap, double tap, hold (~0.45 s), long hold (~1.1 s) and drag on one
-/// widget. A finger or pen drags after the hold (moving earlier scrolls the
-/// list), a mouse at once. Both holds act on release, so that the layer can
-/// still be dragged after any pause.
+/// Tap, double tap, hold (~0.45 s), long hold (~1.1 s) and sliding the
+/// pressed pointer away, on one widget. Both holds act on release, so that
+/// the layer can still be moved after any pause.
 class _HoldDetector extends StatefulWidget {
   const _HoldDetector({
     super.key,
@@ -1464,9 +1531,8 @@ class _HoldDetector extends StatefulWidget {
     required this.onDoubleTap,
     required this.onHold,
     required this.onLongHold,
-    required this.onDragStart,
-    required this.onDragUpdate,
-    required this.onDragEnd,
+    required this.onSlide,
+    required this.onSlideEnd,
   });
 
   final Widget child;
@@ -1479,11 +1545,13 @@ class _HoldDetector extends StatefulWidget {
   final ValueChanged<int> onDoubleTap;
   final VoidCallback onHold;
   final void Function(Offset global) onLongHold;
-  final ValueChanged<Offset> onDragStart;
-  final ValueChanged<Offset> onDragUpdate;
 
-  /// False: the drag was interrupted, nothing is dropped.
-  final ValueChanged<bool> onDragEnd;
+  /// The pointer is led away. [canMove]: it may take the layer along; a
+  /// finger or pen only after the hold (earlier it scrolls the list).
+  final void Function(Offset from, Offset at, bool canMove) onSlide;
+
+  /// Null: interrupted.
+  final ValueChanged<Offset?> onSlideEnd;
 
   static const hold = Duration(milliseconds: 450);
   static const longHold = Duration(milliseconds: 1100);
@@ -1494,86 +1562,64 @@ class _HoldDetector extends StatefulWidget {
 }
 
 class _HoldDetectorState extends State<_HoldDetector> {
-  Timer? _long;
+  static const _slop = 8.0;
+
+  Timer? _timer;
   int? _pointer;
   Offset _down = Offset.zero;
-  bool _tap = false, _longHeld = false, _dragging = false;
+  bool _mouse = false;
+  bool _tap = false, _held = false, _longHeld = false, _sliding = false;
   Duration? _lastTap;
 
-  late final _press = LongPressGestureRecognizer(duration: _HoldDetector.hold)
-    ..onLongPressStart = _held
-    ..onLongPressMoveUpdate = _heldMove
-    ..onLongPressEnd = _heldEnd
-    ..onLongPressCancel = _cancel;
-
-  late final _mouse =
-      VerticalDragGestureRecognizer(
-          supportedDevices: const {PointerDeviceKind.mouse},
-        )
-        ..onStart = ((_) => _start(_down))
-        ..onUpdate = ((d) => widget.onDragUpdate(d.globalPosition))
-        ..onEnd = ((_) => _end(true))
-        ..onCancel = (() => _end(false));
+  late final _gesture =
+      SlideGestureRecognizer(hold: _HoldDetector.hold, claimOnHold: true)
+        ..freeAxis = Axis.horizontal
+        ..onSlide = _slide
+        ..onEnd = ((at, _, _) => _end(at))
+        ..onCancel = (() => _end(null));
 
   /// Frame clock (follows the test clock too, unlike DateTime.now).
   Duration get _now => SchedulerBinding.instance.currentSystemFrameTimeStamp;
 
-  void _held(LongPressStartDetails d) {
+  void _hold() {
     _tap = false;
-    _longHeld = false;
+    _held = true;
     HapticFeedback.selectionClick();
-    _long = Timer(_HoldDetector.longHold - _HoldDetector.hold, () {
+    _timer = Timer(_HoldDetector.longHold - _HoldDetector.hold, () {
       _longHeld = true;
       HapticFeedback.mediumImpact();
     });
   }
 
-  void _heldMove(LongPressMoveUpdateDetails d) {
-    if (_dragging) {
-      widget.onDragUpdate(d.globalPosition);
-    } else if (d.offsetFromOrigin.distance > 6) {
-      _start(d.globalPosition);
+  void _slide(Offset from, Offset at) {
+    if (!_sliding) {
+      if ((at - from).distance <= _slop) return; // a hand that trembles
+      _timer?.cancel();
+      _tap = false;
+      _sliding = true;
     }
+    widget.onSlide(from, at, _mouse || _held);
   }
 
-  void _heldEnd(LongPressEndDetails d) {
-    _long?.cancel();
-    if (_dragging) {
-      _end(true);
-    } else if (_longHeld) {
-      widget.onLongHold(d.globalPosition);
-    } else {
-      widget.onHold();
+  void _end(Offset? at) {
+    _timer?.cancel();
+    final held = _held, sliding = _sliding;
+    _held = _sliding = false;
+    if (sliding) {
+      widget.onSlideEnd(at);
+    } else if (at != null && held) {
+      _longHeld ? widget.onLongHold(at) : widget.onHold();
     }
-  }
-
-  void _cancel() {
-    _long?.cancel();
-    _end(false);
-  }
-
-  void _start(Offset at) {
-    _long?.cancel();
-    _tap = false;
-    _dragging = true;
-    widget.onDragStart(at);
-  }
-
-  void _end(bool drop) {
-    if (!_dragging) return;
-    _dragging = false;
-    widget.onDragEnd(drop);
   }
 
   @override
   void dispose() {
-    _long?.cancel();
-    if (_dragging) {
-      final end = widget.onDragEnd;
-      SchedulerBinding.instance.addPostFrameCallback((_) => end(false));
+    _timer?.cancel();
+    if (_sliding) {
+      final end = widget.onSlideEnd;
+      SchedulerBinding.instance.addPostFrameCallback((_) => end(null));
     }
-    _press.dispose();
-    _mouse.dispose();
+    _gesture.dispose();
     super.dispose();
   }
 
@@ -1588,11 +1634,14 @@ class _HoldDetectorState extends State<_HoldDetector> {
         if (!_tap) return;
         _pointer = e.pointer;
         _down = e.position;
-        _press.addPointer(e);
-        _mouse.addPointer(e);
+        _mouse = e.kind == PointerDeviceKind.mouse;
+        _held = _longHeld = false;
+        _timer?.cancel();
+        _timer = Timer(_HoldDetector.hold, _hold);
+        _gesture.addPointer(e);
       },
       onPointerMove: (e) {
-        if (e.pointer == _pointer && (e.position - _down).distance > 8) {
+        if (e.pointer == _pointer && (e.position - _down).distance > _slop) {
           _tap = false;
         }
       },
@@ -1600,12 +1649,13 @@ class _HoldDetectorState extends State<_HoldDetector> {
         if (e.pointer != _pointer) return;
         _pointer = null;
         _tap = false;
-        _cancel();
+        _timer?.cancel();
       },
       onPointerUp: (e) {
         if (e.pointer != _pointer) return;
         _pointer = null;
         if (!_tap) return;
+        _timer?.cancel();
         final now = _now;
         final last = _lastTap;
         if (last != null && now - last < _HoldDetector.doubleTap) {

@@ -21,8 +21,8 @@ double _smooth(double from, double to, double x) {
 }
 
 /// The pixel with its luma moved from [from] to [to], hue and colourfulness
-/// kept. What no longer fits into 0..1 fades towards grey, not to another
-/// hue.
+/// kept. What this pushes out of 0..1 fades towards grey, not to another hue;
+/// what was outside before stays as far outside.
 (double, double, double) relight(
   double r,
   double g,
@@ -31,13 +31,14 @@ double _smooth(double from, double to, double x) {
   double to,
 ) {
   if (from <= 0) return (r, g, b);
+  final room = math.max(1.0, math.max(r, math.max(g, b)));
   final k = to / from;
   r *= k;
   g *= k;
   b *= k;
   final top = math.max(r, math.max(g, b));
-  if (top > 1 && to < 1) {
-    final t = (1 - to) / (top - to);
+  if (top > room && to < room) {
+    final t = (room - to) / (top - to);
     r = to + (r - to) * t;
     g = to + (g - to) * t;
     b = to + (b - to) * t;

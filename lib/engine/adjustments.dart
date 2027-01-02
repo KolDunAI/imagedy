@@ -168,7 +168,17 @@ class ToneAdjustment {
       saturation == 1 &&
       hue == 0;
 
-  Rgba apply(Rgba c) {
+  Rgba apply(Rgba c) => compile()(c);
+
+  /// [apply] for many pixels: what they have in common is worked out once.
+  Rgba Function(Rgba) compile() {
+    final e = math.pow(2.0, exposure).toDouble();
+    final a = hue * math.pi / 180;
+    final cosA = math.cos(a), sinA = math.sin(a);
+    return (c) => _apply(c, e, cosA, sinA);
+  }
+
+  Rgba _apply(Rgba c, double e, double cosA, double sinA) {
     var r = c.r / 255.0, g = c.g / 255.0, b = c.b / 255.0;
     // White balance gains.
     r *= 1 + 0.28 * temperature;
@@ -177,7 +187,6 @@ class ToneAdjustment {
     r *= 1 - 0.08 * tint;
     b *= 1 - 0.08 * tint;
     // Exposure.
-    final e = math.pow(2.0, exposure).toDouble();
     r *= e;
     g *= e;
     b *= e;
@@ -211,8 +220,6 @@ class ToneAdjustment {
     }
     // Hue rotation around the grey axis (luma-preserving matrix).
     if (hue != 0) {
-      final a = hue * math.pi / 180;
-      final cosA = math.cos(a), sinA = math.sin(a);
       final nr =
           r * (0.299 + 0.701 * cosA + 0.168 * sinA) +
           g * (0.587 - 0.587 * cosA + 0.330 * sinA) +
@@ -284,10 +291,26 @@ class AdjustmentSettings {
   /// The steps before the channel curves, in order; those that change
   /// nothing are left out. Valid until a setting changes.
   List<Rgba Function(Rgba)> buildColorSteps() => [
-    if (!tone.isIdentity) tone.apply,
+    if (!tone.isIdentity) tone.compile(),
     if (!colors.isIdentity) colors.compile(),
     if (!grading.isIdentity) grading.compile(),
   ];
+
+  /// All corrections of one colour (channels 0..255 in, 0xRRGGBB out).
+  /// Valid until a setting changes.
+  int Function(int r, int g, int b) buildMap() {
+    final steps = buildColorSteps();
+    final lut = buildChannelLut();
+    return (r, g, b) {
+      var c = (r: r, g: g, b: b, a: 255);
+      for (final step in steps) {
+        c = step(c);
+      }
+      return lut == null
+          ? c.r << 16 | c.g << 8 | c.b
+          : lut[c.r] << 16 | lut[c.g] << 8 | lut[c.b];
+    };
+  }
 
   /// Levels followed by curves as one per-channel LUT; null = identity.
   List<int>? buildChannelLut() {
