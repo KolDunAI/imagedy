@@ -25,7 +25,6 @@ class ColorSwatches extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassScope.paletteOf(context);
     final c = controller;
     Widget swatch(int argb, String tip, VoidCallback onTap, bool primary) =>
         Tooltip(
@@ -114,12 +113,18 @@ class ColorSwatches extends StatelessWidget {
                     Positioned(
                       right: 0,
                       bottom: 0,
-                      child: _mini(const Color(0xFFFFFFFF), p),
+                      child: _mini(
+                        const Color(0xFFFFFFFF),
+                        const Color(0x99000000),
+                      ),
                     ),
                     Positioned(
                       left: 0,
                       top: 0,
-                      child: _mini(const Color(0xFF000000), p),
+                      child: _mini(
+                        const Color(0xFF000000),
+                        const Color(0xB3FFFFFF),
+                      ),
                     ),
                   ],
                 ),
@@ -144,12 +149,13 @@ class ColorSwatches extends StatelessWidget {
     c.setSecondaryColor(r.$2);
   }
 
-  Widget _mini(Color color, GlassPalette p) => Container(
+  /// The edge is the opposite of the colour: seen on any background.
+  Widget _mini(Color color, Color edge) => Container(
     width: 8,
     height: 8,
     decoration: BoxDecoration(
       color: color,
-      border: Border.all(color: p.textMuted, width: 0.8),
+      border: Border.all(color: edge, width: 0.8),
     ),
   );
 }
