@@ -7,6 +7,7 @@ import '../state/editor_controller.dart';
 
 import 'package:glass_ui/glass_ui.dart';
 
+import 'color_band_picker.dart';
 import 'controls.dart';
 import 'curves_editor.dart';
 import 'solo.dart';
@@ -74,6 +75,7 @@ class AdjustmentProperties extends StatefulWidget {
 class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
   _Section _section = _Section.tone;
   ColorBand _band = ColorBand.red;
+  OverlayEntry? _picker;
   ToneRange _range = ToneRange.shadows;
   CurvesAdjustment _curves = CurvesAdjustment();
   bool _draggingCurve = false;
@@ -86,6 +88,39 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
 
   void _edit(void Function(AdjustmentSettings s) fn) =>
       c.editAdjustment(layer, fn);
+
+  @override
+  void dispose() {
+    _picker?.remove();
+    super.dispose();
+  }
+
+  /// Hides the menu until a colour of the picture is tapped and then opens
+  /// the group this colour belongs to.
+  void _pickBand() {
+    final below = compositeBelow(c.doc, layer.id);
+    final toDoc = c.globalToDoc;
+    if (below == null || toDoc == null || _picker != null) return;
+    final tone = s.tone.clone();
+    final hide = SoloHost.hiderOf(context);
+    final entry = _picker = OverlayEntry(
+      builder: (_) => ColorBandPicker(
+        // the colours as they arrive at this step: tone comes first
+        colorAt: (global) {
+          final c = averageColor(below, toDoc(global));
+          return c == null ? null : tone.apply(c);
+        },
+        onDone: (band) {
+          _picker?.remove();
+          _picker = null;
+          hide?.call(false);
+          if (band != null) setState(() => _band = band);
+        },
+      ),
+    );
+    hide?.call(true);
+    Overlay.of(context).insert(entry);
+  }
 
   /// Follows the controller: in a dialog nothing else rebuilds it.
   @override
@@ -238,6 +273,14 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
         ),
         _partHeader(
           _band.label,
+          action: GlassButton(
+            key: const ValueKey('pickColorBand'),
+            icon: AppIcons.eyedropper,
+            tooltip: 'Find the group of a colour in the picture',
+            small: true,
+            flat: true,
+            onPressed: _pickBand,
+          ),
           onReset: v.isIdentity
               ? null
               : () => _edit((s) => s.colors.bands[_band.index] = ColorShift()),
@@ -273,7 +316,7 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
           (s, x) => s.colors[_band].contrast = x,
         ),
         Text(
-          'Changes only this colour of the picture. Greys stay as they are.',
+          'Changes all ${_band.label.toLowerCase()} of the picture together.',
           style: TextStyle(fontSize: 11, color: p.textMuted),
         ),
       ],
@@ -348,7 +391,11 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
     );
   }
 
-  Widget _partHeader(String text, {required VoidCallback? onReset}) => Row(
+  Widget _partHeader(
+    String text, {
+    required VoidCallback? onReset,
+    Widget? action,
+  }) => Row(
     children: [
       Expanded(
         child: Text(
@@ -360,6 +407,7 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
           ),
         ),
       ),
+      ?action,
       GlassButton(
         icon: AppIcons.reset,
         tooltip: 'Reset $text',

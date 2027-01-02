@@ -160,7 +160,10 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             is shown; smaller while EditorController.liveEdit
                             (engine/preview.dart), full size on release
     adjustment_panel.dart   Adjustment-layer properties (Tone/Colors/Grading/
-                            Levels/Curves), opened from the layer controls ("Adjustment…")
+                            Levels/Curves), opened from the layer controls ("Adjustment…").
+                            Colors edits whole groups of similar colours; the
+                            eyedropper (color_band_picker.dart) finds the group
+                            of a point in the picture
     color_swatches.dart     Primary/secondary swatch: tap = picker, double tap
                             = swap, hold = showDualColorPicker (2 tabs); X / D
     tool_options.dart       Per-tool options: lasso variants + magnetic

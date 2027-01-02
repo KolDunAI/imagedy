@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glass_ui/glass_ui.dart' show GlassButton, GlassSlider;
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:multiedy/engine/color_grade.dart';
 import 'package:multiedy/main.dart';
@@ -81,6 +82,43 @@ void main() {
       await tester.tap(reset);
       await _settle(tester);
       expect(a.colors.isIdentity, isTrue);
+
+      // pick the group in the picture: a grey does not count, a green does
+      final image = c.doc.layers.first.image;
+      img.fillRect(
+        image,
+        x1: 0,
+        y1: 0,
+        x2: image.width,
+        y2: image.height,
+        color: img.ColorRgba8(60, 170, 60, 255),
+      );
+      img.fillRect(
+        image,
+        x1: 0,
+        y1: 0,
+        x2: image.width,
+        y2: image.height ~/ 2,
+        color: img.ColorRgba8(128, 128, 128, 255),
+      );
+      final picker = find.byKey(const ValueKey('colorBandPicker'));
+      Offset onScreen(double y) =>
+          c.viewOffset +
+          Offset(c.doc.width / 2, c.doc.height * y) * c.viewScale;
+      await tap('pickColorBand');
+      expect(picker, findsOneWidget);
+      await tester.tapAt(onScreen(0.2));
+      await _settle(tester);
+      expect(picker, findsOneWidget);
+      await tester.tapAt(onScreen(0.6));
+      await _settle(tester);
+      expect(picker, findsNothing);
+      expect(find.text('Greens'), findsOneWidget);
+      await tap('pickColorBand');
+      await tester.tap(find.text('Cancel'));
+      await _settle(tester);
+      expect(picker, findsNothing);
+      expect(find.text('Greens'), findsOneWidget);
 
       await tap('adjustmentTab.grading');
       await tap('toneRange.highlights');

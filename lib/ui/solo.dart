@@ -16,6 +16,11 @@ class SoloHost extends StatefulWidget {
   /// True when a control starts being dragged, false when it is released.
   final ValueChanged<bool>? onChanged;
 
+  /// Hides (true) or shows the menu around [context] without a control that
+  /// stays; null outside of a menu.
+  static ValueChanged<bool>? hiderOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_SoloScope>()?.host._set;
+
   @override
   State<SoloHost> createState() => _SoloHostState();
 }

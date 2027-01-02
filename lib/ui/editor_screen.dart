@@ -97,6 +97,7 @@ enum _Gesture {
 class _EditorScreenState extends State<EditorScreen> {
   late final EditorController c;
   final FocusNode _focusNode = FocusNode();
+  final GlobalKey _canvasKey = GlobalKey();
   final ValueNotifier<int> _previewRev = ValueNotifier<int>(0);
   final ValueNotifier<int> _antsPhase = ValueNotifier<int>(0);
   Timer? _antsTimer;
@@ -224,6 +225,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void initState() {
     super.initState();
     c = EditorController(initial: widget.initialDocument);
+    c.globalToDoc = _globalToDoc;
     c.addListener(_onControllerChanged);
     _session = EditorSession(
       controller: c,
@@ -1771,6 +1773,7 @@ class _EditorScreenState extends State<EditorScreen> {
             (_addPinned ? 52 : 0);
         final rightInset = box.maxWidth - fitRect.right + 8;
         return Listener(
+          key: _canvasKey,
           behavior: HitTestBehavior.opaque,
           onPointerDown: _onPointerDown,
           onPointerMove: _onPointerMove,
@@ -2145,6 +2148,11 @@ class _EditorScreenState extends State<EditorScreen> {
   // Pointer handling (touch / mouse / stylus)
 
   Offset _toDoc(Offset local) => (local - c.viewOffset) / c.viewScale;
+
+  Offset _globalToDoc(Offset global) {
+    final box = _canvasKey.currentContext!.findRenderObject()! as RenderBox;
+    return _toDoc(box.globalToLocal(global));
+  }
 
   bool _insideDoc(Offset d) =>
       d.dx >= 0 && d.dy >= 0 && d.dx < c.doc.width && d.dy < c.doc.height;

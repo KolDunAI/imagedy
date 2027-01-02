@@ -183,8 +183,9 @@ enum ColorBand {
 }
 
 /// Hue, saturation, brightness and contrast for each colour on its own.
-/// Neighbouring bands fade into each other; greys belong to no colour and
-/// do not change.
+/// A band is a whole group of similar colours that changes together, with a
+/// soft passage to the next group; greys belong to no colour and do not
+/// change.
 class ColorMixer {
   final List<ColorShift> bands = [
     for (final _ in ColorBand.values) ColorShift(),
@@ -209,9 +210,39 @@ class ColorMixer {
       if (hue < all[i].hue) continue;
       final next = all[(i + 1) % all.length];
       final end = next.hue <= all[i].hue ? next.hue + 360 : next.hue;
-      return (all[i], next, _smooth(all[i].hue, end, hue));
+      // the group is equally strong around its middle, only the passage
+      // between two groups is a mixture
+      final gap = end - all[i].hue;
+      return (
+        all[i],
+        next,
+        _smooth(all[i].hue + gap * 0.2, end - gap * 0.2, hue),
+      );
     }
     return (all.first, all.first, 0);
+  }
+
+  /// The group [c] belongs to, null for a grey.
+  static ColorBand? bandOf(Rgba c) {
+    final hue = _hueOf(c);
+    if (hue == null) return null;
+    final max = math.max(c.r, math.max(c.g, c.b));
+    final min = math.min(c.r, math.min(c.g, c.b));
+    if (max - min < 12) return null;
+    final (a, b, t) = bandsAt(hue * 60);
+    return t < 0.5 ? a : b;
+  }
+
+  /// Hue in sixths of the circle (0..6), null when all channels are equal.
+  static double? _hueOf(Rgba c) {
+    final max = math.max(c.r, math.max(c.g, c.b));
+    final d = max - math.min(c.r, math.min(c.g, c.b));
+    if (d == 0) return null;
+    if (max == c.r) {
+      final h = (c.g - c.b) / d;
+      return h < 0 ? h + 6 : h;
+    }
+    return max == c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4;
   }
 
   static const _light = 0.7; // part of the way to white / black at ±1
@@ -233,16 +264,8 @@ class ColorMixer {
       final max = math.max(c.r, math.max(c.g, c.b));
       final min = math.min(c.r, math.min(c.g, c.b));
       final d = max - min;
-      if (d == 0) return c;
-      double h;
-      if (max == c.r) {
-        h = (c.g - c.b) / d;
-        if (h < 0) h += 6;
-      } else if (max == c.g) {
-        h = (c.b - c.r) / d + 2;
-      } else {
-        h = (c.r - c.g) / d + 4;
-      }
+      var h = _hueOf(c);
+      if (h == null) return c;
       final i = (h * 120).round() * 4;
       final dh = table[i],
           ds = table[i + 1],

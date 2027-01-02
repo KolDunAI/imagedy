@@ -75,6 +75,24 @@ void main() {
     expect(green.r, lessThan(50));
   });
 
+  test('a group of similar colours changes together', () {
+    final s = AdjustmentSettings()..colors[ColorBand.blue].saturation = 0;
+    // from azure to deep blue, pale to dark
+    for (final c in [
+      _px(40, 90, 200),
+      _px(30, 30, 160),
+      _px(120, 150, 230),
+      _px(20, 30, 90),
+    ]) {
+      expect(ColorMixer.bandOf(c), ColorBand.blue);
+      final o = _run(s, c);
+      expect(o.b - o.r, lessThan(12), reason: '$c');
+    }
+    expect(ColorMixer.bandOf(_px(210, 40, 30)), ColorBand.red);
+    expect(ColorMixer.bandOf(_px(200, 30, 50)), ColorBand.red);
+    expect(ColorMixer.bandOf(_px(90, 92, 94)), isNull);
+  });
+
   test('brightness and contrast of one colour', () {
     final s = AdjustmentSettings()..colors[ColorBand.red].contrast = 1;
     final light = _px(230, 130, 130), dark = _px(120, 30, 30);
