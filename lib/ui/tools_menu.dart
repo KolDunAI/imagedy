@@ -595,52 +595,47 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
           ),
       ],
     );
-    return GlassCard(
+    return _PanelCard(
       radius: 18,
-      padding: EdgeInsets.zero,
       child: Listener(
         onPointerSignal: _onSignal,
-        // the rounded corners cut the foot of a button melting into the edge
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: SizedBox(
-            height: ToolsMenuBar.ribbonHeight,
-            child: SingleChildScrollView(
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              physics: const ClampingScrollPhysics(),
-              // room for the glow of an active button inside the clip
-              padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (quick.isNotEmpty) ...[buttons(quick), divider()],
-                  for (final (i, g) in groups.indexed) ...[
-                    if (i > 0) divider(),
-                    Column(
-                      key: ValueKey('group.${g.title}'),
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        buttons(g.buttons),
-                        EdgeMelt(
-                          squeeze: false,
-                          child: _GroupTitle(
-                            title: g.title,
-                            // "No tool" being on is the absence of a tool
-                            active: g.all.any(
-                              (e) => e.checked && e.icon != AppIcons.pan,
-                            ),
-                            // everything is on the ribbon already: no menu
-                            onOpen: g.buttons.length == g.all.length
-                                ? null
-                                : (at) => _openMenu(context, g, at),
+        child: SizedBox(
+          height: ToolsMenuBar.ribbonHeight,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            physics: const ClampingScrollPhysics(),
+            // room for the glow of an active button inside the clip
+            padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (quick.isNotEmpty) ...[buttons(quick), divider()],
+                for (final (i, g) in groups.indexed) ...[
+                  if (i > 0) divider(),
+                  Column(
+                    key: ValueKey('group.${g.title}'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      buttons(g.buttons),
+                      EdgeMelt(
+                        squeeze: false,
+                        child: _GroupTitle(
+                          title: g.title,
+                          // "No tool" being on is the absence of a tool
+                          active: g.all.any(
+                            (e) => e.checked && e.icon != AppIcons.pan,
                           ),
+                          // everything is on the ribbon already: no menu
+                          onOpen: g.buttons.length == g.all.length
+                              ? null
+                              : (at) => _openMenu(context, g, at),
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         ),
@@ -672,12 +667,11 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
     BuildContext context,
     List<_Entry> quick,
     List<_Group> groups,
-  ) => GlassCard(
-    padding: EdgeInsets.zero,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(Dims.cardRadius),
-      child: SizedBox(
-        height: widget.sheetHeight,
+  ) => _PanelCard(
+    radius: Dims.cardRadius,
+    child: SizedBox(
+      height: widget.sheetHeight,
+      child: MeltEdges(
         child: SingleChildScrollView(
           controller: _scroll,
           physics: const ClampingScrollPhysics(),
@@ -710,6 +704,53 @@ class _ToolsMenuBarState extends State<ToolsMenuBar> {
       ),
     ),
   );
+}
+
+/// Shows the tools panel inside with [animation]. The glass itself fades in:
+/// under a plain opacity it would lose the picture behind it and look dark.
+class ToolsPanelMotion extends InheritedWidget {
+  const ToolsPanelMotion({
+    super.key,
+    required this.animation,
+    required super.child,
+  });
+  final Animation<double> animation;
+
+  @override
+  bool updateShouldNotify(ToolsPanelMotion old) => animation != old.animation;
+}
+
+/// The glass of the panel, see [ToolsPanelMotion].
+class _PanelCard extends StatelessWidget {
+  const _PanelCard({required this.radius, required this.child});
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown =
+        context
+            .dependOnInheritedWidgetOfExactType<ToolsPanelMotion>()
+            ?.animation ??
+        kAlwaysCompleteAnimation;
+    return AnimatedBuilder(
+      animation: shown,
+      child: FadeTransition(
+        opacity: shown,
+        // the rounded corners cut the foot of a button melting into the edge
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: child,
+        ),
+      ),
+      builder: (context, child) => GlassCard(
+        radius: radius,
+        padding: EdgeInsets.zero,
+        presence: shown.value,
+        child: child!,
+      ),
+    );
+  }
 }
 
 /// Keeps the tools panel open after a pick.

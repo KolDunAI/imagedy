@@ -1392,9 +1392,15 @@ class EditorController extends ChangeNotifier {
   /// changed without a pixel edit.
   void notifyLayerPropertyChanged() => _touch();
 
+  /// What only the canvas shows: pan, zoom and the transform frame during a
+  /// drag. Listeners of the controller rebuild the whole editor, so these
+  /// changes, which come with every move of the finger, go here instead.
+  Listenable get view => _view;
+  final _view = ValueNotifier<int>(0);
+
   /// Notify view-only changes (pan/zoom) without bumping [revision], so
   /// the cached composite image is reused.
-  void pingView() => notifyListeners();
+  void pingView() => _view.value++;
 
   /// Public repaint ping for tool-setting changes made by panels.
   void poke() => notifyListeners();
@@ -1996,8 +2002,13 @@ class EditorController extends ChangeNotifier {
 
   void setTransformQuad(List<Offset> q) {
     if (!transformActive || q.length != 4) return;
+    final was = transformChanged;
     transformQuad = q;
-    notifyListeners();
+    if (was == transformChanged) {
+      pingView();
+    } else {
+      notifyListeners();
+    }
   }
 
   /// A drag ends: put the pixels into the layer where the frame is now.
@@ -3017,7 +3028,7 @@ class EditorController extends ChangeNotifier {
       viewport.left + (viewport.width - doc.width * viewScale) / 2,
       viewport.top + (viewport.height - doc.height * viewScale) / 2,
     );
-    notifyListeners();
+    pingView();
   }
 
   // --- AI fill (LaMa inpainting) -------------------------------------------
@@ -3408,6 +3419,7 @@ class EditorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _view.dispose();
     _refiner.dispose();
     _inpainter.dispose();
     _segmenter.dispose();
