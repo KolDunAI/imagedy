@@ -149,7 +149,9 @@ packages/glass_ui/          Pluggable glass-UI library shared across apps
                             overlay); enabled tabs highlighted; one undo step.
     solo.dart               SoloHost / Solo: while a slider or curve is dragged
                             its menu turns invisible and only that control
-                            stays; showLiveSettingsDialog = clear glass, no
+                            stays, with no panel behind it: SoloShade (dark
+                            edge, readable on light pictures) + SoloValue (the
+                            value on small glass); showLiveSettingsDialog = clear glass, no
                             dimming (adjustment, layer style)
     composite_feed.dart     Canvas picture: one at a time, every finished one
                             is shown; smaller while EditorController.liveEdit

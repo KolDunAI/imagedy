@@ -130,20 +130,24 @@ class _CurvesEditorState extends State<CurvesEditor> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final size = Size(box.maxWidth, 170);
+        // the height the parent gives; points are placed by the same size
+        // as they are drawn
+        final size = box.constrain(Size(box.maxWidth, 170));
         _size = size;
         // Сырой Listener вместо GestureDetector-пана: пан внутри
         // скролл-панели проигрывал арену прокрутке (точка уезжала
         // вместе с контентом). Listener получает события мимо арены,
         // а родитель на время драга блокирует свой скролл
         // (onDragActiveChanged). Двойной тап остался на детекторе.
-        final curve = CustomPaint(
+        final p = GlassScope.paletteOf(context);
+        Widget curve({bool bare = false}) => CustomPaint(
           size: size,
           painter: _CurvesPainter(
             widget.value.clone(),
             _dragIndex,
-            GlassScope.paletteOf(context).textMuted,
-            GlassScope.paletteOf(context).accent,
+            p.textMuted,
+            p.accent,
+            bare: bare,
           ),
         );
         return Listener(
@@ -164,43 +168,66 @@ class _CurvesEditorState extends State<CurvesEditor> {
                 widget.onChanged();
               }
             },
-            child: Solo(key: _solo, child: curve),
+            child: Solo(
+              key: _solo,
+              copy: _alone(curve(bare: true), size),
+              child: curve(),
+            ),
           ),
         );
       },
     );
   }
+
+  /// What stays over the picture during a drag: the curve without its grid,
+  /// and the dragged point's levels (input → output) above the finger.
+  Widget _alone(Widget curve, Size size) {
+    if (_dragIndex < 0 || _dragIndex >= widget.value.points.length) {
+      return curve;
+    }
+    const width = 104.0;
+    final unit = widget.value.points[_dragIndex];
+    final at = _toPx(unit, size);
+    int level(double v) => (v * 255).round();
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(child: SoloShade(child: curve)),
+        Positioned(
+          left: (at.dx - width / 2).clamp(
+            0.0,
+            math.max(0.0, size.width - width),
+          ),
+          top: math.max(at.dy - 56 - SoloValue.height, -48),
+          child: SoloValue(
+            '${level(unit.dx)} → ${level(unit.dy)}',
+            width: width,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _CurvesPainter extends CustomPainter {
-  _CurvesPainter(this.curves, this.dragIndex, this.gridColor, this.accent);
+  _CurvesPainter(
+    this.curves,
+    this.dragIndex,
+    this.gridColor,
+    this.accent, {
+    this.bare = false,
+  });
   final CurvesAdjustment curves;
   final int dragIndex;
   final Color gridColor;
   final Color accent;
 
+  /// Only the curve and its points.
+  final bool bare;
+
   @override
   void paint(Canvas canvas, Size size) {
-    // Grid.
-    final gridPaint = Paint()
-      ..color = gridColor.withValues(alpha: 0.25)
-      ..strokeWidth = 1;
-    for (var i = 1; i < 4; i++) {
-      final x = size.width * i / 4;
-      final y = size.height * i / 4;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-    final border = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = gridColor.withValues(alpha: 0.6)
-      ..strokeWidth = 1.5;
-    canvas.drawRect(Offset.zero & size, border);
-    // Diagonal reference.
-    final diag = Paint()
-      ..color = gridColor.withValues(alpha: 0.35)
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset.zero, Offset(size.width, size.height), diag);
+    if (!bare) _paintGrid(canvas, size);
     // Curve from LUT.
     final lut = curves.buildLut();
     final path = Path();
@@ -238,8 +265,28 @@ class _CurvesPainter extends CustomPainter {
           ..color = accent,
       );
     }
-    // keep math import referenced for potential future smoothing
-    assert(math.pi > 0);
+  }
+
+  void _paintGrid(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = gridColor.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    for (var i = 1; i < 4; i++) {
+      final x = size.width * i / 4;
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = gridColor.withValues(alpha: 0.6)
+      ..strokeWidth = 1.5;
+    canvas.drawRect(Offset.zero & size, border);
+    // Diagonal reference.
+    final diag = Paint()
+      ..color = gridColor.withValues(alpha: 0.35)
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset.zero, Offset(size.width, size.height), diag);
   }
 
   @override

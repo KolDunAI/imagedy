@@ -67,6 +67,7 @@ class _LabeledSliderState extends State<LabeledSlider> {
       onChangeEnd: () => _solo.currentState?.end(),
       magnetic: false,
     );
+    final valueWidth = w.editable ? 60.0 : 52.0;
     final value = w.editable
         ? ValueField(
             label: w.label,
@@ -74,37 +75,45 @@ class _LabeledSliderState extends State<LabeledSlider> {
             onSubmitted: (v) => w.onChanged(v.clamp(w.min, w.max)),
           )
         : SizedBox(
-            width: 52,
+            width: valueWidth,
             child: Text(text, textAlign: TextAlign.right, style: _valueStyle),
           );
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Solo(
         key: _solo,
-        child: w.stacked
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: label),
-                      value,
-                    ],
-                  ),
-                  slider,
-                ],
-              )
-            : Row(
-                children: [
-                  SizedBox(width: 92, child: label),
-                  Expanded(child: slider),
-                  value,
-                ],
-              ),
+        // alone over the picture: the slider and its value, no label
+        copy: _layout(
+          const SizedBox.shrink(),
+          SoloShade(child: slider),
+          SoloValue(text, width: valueWidth),
+        ),
+        child: _layout(label, slider, value),
       ),
     );
   }
+
+  Widget _layout(Widget label, Widget slider, Widget value) => widget.stacked
+      ? Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: label),
+                value,
+              ],
+            ),
+            slider,
+          ],
+        )
+      : Row(
+          children: [
+            SizedBox(width: 92, child: label),
+            Expanded(child: slider),
+            value,
+          ],
+        );
 }
 
 const _valueStyle = TextStyle(

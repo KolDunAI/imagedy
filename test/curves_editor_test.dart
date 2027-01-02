@@ -63,4 +63,29 @@ void main() {
     expect(curves.points[2].dy, greaterThan(0.6));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a new point lands under the finger at any height', (
+    tester,
+  ) async {
+    final curves = CurvesAdjustment();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(GlassPalette.light),
+        home: Material(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 300,
+              height: 200,
+              child: CurvesEditor(value: curves, onChanged: () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(75, 50));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(curves.points[1].dx, closeTo(0.25, 1e-9));
+    expect(curves.points[1].dy, closeTo(0.75, 1e-9));
+  });
 }
