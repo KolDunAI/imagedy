@@ -798,9 +798,7 @@ class _GroupTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // dark or light by the picture under the glass, like the buttons
-    final row = AdaptiveInk(
-      builder: (context, p) => _row(active ? p.accent : p.text),
-    );
+    final row = AdaptiveInk(builder: (context, ink) => _row(ink.text));
     if (onOpen == null) return row;
     return Semantics(
       button: true,
@@ -824,13 +822,28 @@ class _GroupTitle extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          title.toUpperCase(),
-          style: TextStyle(
-            fontSize: 10.5,
-            letterSpacing: 0.8,
-            fontWeight: FontWeight.w700,
-            color: color,
+        // the group of the current tool is underlined: an accent colour would
+        // be lost on a picture of a similar brightness
+        DecoratedBox(
+          decoration: UnderlineTabIndicator(
+            borderRadius: BorderRadius.circular(1),
+            insets: const EdgeInsets.only(right: 0.8),
+            borderSide: BorderSide(
+              width: 2,
+              color: active ? color : Colors.transparent,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10.5,
+                letterSpacing: 0.8,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
           ),
         ),
         if (onOpen != null) Icon(Icons.arrow_drop_down, size: 18, color: color),
