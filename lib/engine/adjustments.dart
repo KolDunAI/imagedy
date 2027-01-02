@@ -199,7 +199,12 @@ class ToneAdjustment {
     // Highlights / shadows: bend one end of the luma scale; black, white
     // and the other end stay.
     if (highlights != 0 || shadows != 0) {
-      final l = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 1.0);
+      var l = 0.299 * r + 0.587 * g + 0.114 * b;
+      l = l < 0
+          ? 0
+          : l > 1
+          ? 1
+          : l;
       final u = 1 - l;
       (r, g, b) = relight(
         r,
@@ -236,8 +241,7 @@ class ToneAdjustment {
       g = ng;
       b = nb;
     }
-    int q(double v) => (v.clamp(0.0, 1.0) * 255).round();
-    return (r: q(r), g: q(g), b: q(b), a: c.a);
+    return (r: unitToByte(r), g: unitToByte(g), b: unitToByte(b), a: c.a);
   }
 }
 

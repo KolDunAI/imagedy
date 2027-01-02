@@ -5,16 +5,43 @@ import 'blend.dart' show Rgba;
 
 double _luma(double r, double g, double b) => 0.299 * r + 0.587 * g + 0.114 * b;
 
+/// 0..1 as a byte; what is outside is cut off. Done for every colour of a
+/// picture, where `clamp` and `round` take most of the time.
+@pragma('vm:prefer-inline')
+int unitToByte(double v) => v <= 0
+    ? 0
+    : v >= 1
+    ? 255
+    : (v * 255 + 0.5).toInt();
+
+@pragma('vm:prefer-inline')
+double _unit(double v) => v < 0
+    ? 0
+    : v > 1
+    ? 1
+    : v;
+
+@pragma('vm:prefer-inline')
+double _max(double a, double b) => a > b ? a : b;
+
+@pragma('vm:prefer-inline')
+int _maxInt(int a, int b) => a > b ? a : b;
+
+@pragma('vm:prefer-inline')
+int _minInt(int a, int b) => a < b ? a : b;
+
 double _smooth(double from, double to, double x) {
-  final t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+  final t = _unit((x - from) / (to - from));
   return t * t * (3 - 2 * t);
 }
 
 /// Hue (degrees) as a fully saturated colour, channels 0..1.
 (double, double, double) hueToRgb(double hue) {
+  final h = hue >= 0 && hue < 360 ? hue / 60 : hue % 360 / 60;
   double f(double n) {
-    final k = (n + hue / 60) % 6;
-    return 1 - math.max(0.0, math.min(1.0, math.min(k, 4 - k)));
+    var k = n + h;
+    if (k >= 6) k -= 6;
+    return 1 - _unit(k < 4 - k ? k : 4 - k);
   }
 
   return (f(5), f(3), f(1));
@@ -31,12 +58,12 @@ double _smooth(double from, double to, double x) {
   double to,
 ) {
   if (from <= 0) return (r, g, b);
-  final room = math.max(1.0, math.max(r, math.max(g, b)));
+  final room = _max(1.0, _max(r, _max(g, b)));
   final k = to / from;
   r *= k;
   g *= k;
   b *= k;
-  final top = math.max(r, math.max(g, b));
+  final top = _max(r, _max(g, b));
   if (top > room && to < room) {
     final t = (room - to) / (top - to);
     r = to + (r - to) * t;
@@ -129,8 +156,8 @@ class ColorGrading {
     }
     return (c) {
       final r0 = c.r / 255, g0 = c.g / 255, b0 = c.b / 255;
-      final l = _luma(r0, g0, b0).clamp(0.0, 1.0);
-      final i = (l * steps).round() * 4;
+      final l = _unit(_luma(r0, g0, b0));
+      final i = (l * steps + 0.5).toInt() * 4;
       final (r, g, b) = relight(
         r0,
         g0,
@@ -138,11 +165,10 @@ class ColorGrading {
         l,
         l + shift[i + 3] - i / 4 / steps,
       );
-      int q(double v) => (v.clamp(0.0, 1.0) * 255).round();
       return (
-        r: q(r + shift[i]),
-        g: q(g + shift[i + 1]),
-        b: q(b + shift[i + 2]),
+        r: unitToByte(r + shift[i]),
+        g: unitToByte(g + shift[i + 1]),
+        b: unitToByte(b + shift[i + 2]),
         a: c.a,
       );
     };
@@ -227,8 +253,8 @@ class ColorMixer {
   static ColorBand? bandOf(Rgba c) {
     final hue = _hueOf(c);
     if (hue == null) return null;
-    final max = math.max(c.r, math.max(c.g, c.b));
-    final min = math.min(c.r, math.min(c.g, c.b));
+    final max = _maxInt(c.r, _maxInt(c.g, c.b));
+    final min = _minInt(c.r, _minInt(c.g, c.b));
     if (max - min < 12) return null;
     final (a, b, t) = bandsAt(hue * 60);
     return t < 0.5 ? a : b;
@@ -236,8 +262,8 @@ class ColorMixer {
 
   /// Hue in sixths of the circle (0..6), null when all channels are equal.
   static double? _hueOf(Rgba c) {
-    final max = math.max(c.r, math.max(c.g, c.b));
-    final d = max - math.min(c.r, math.min(c.g, c.b));
+    final max = _maxInt(c.r, _maxInt(c.g, c.b));
+    final d = max - _minInt(c.r, _minInt(c.g, c.b));
     if (d == 0) return null;
     if (max == c.r) {
       final h = (c.g - c.b) / d;
@@ -262,12 +288,12 @@ class ColorMixer {
       table[i * 4 + 3] = mix(x.contrast, y.contrast);
     }
     return (c) {
-      final max = math.max(c.r, math.max(c.g, c.b));
-      final min = math.min(c.r, math.min(c.g, c.b));
+      final max = _maxInt(c.r, _maxInt(c.g, c.b));
+      final min = _minInt(c.r, _minInt(c.g, c.b));
       final d = max - min;
       var h = _hueOf(c);
       if (h == null) return c;
-      final i = (h * 120).round() * 4;
+      final i = (h * 120 + 0.5).toInt() * 4;
       final dh = table[i],
           ds = table[i + 1],
           dl = table[i + 2],
@@ -278,7 +304,7 @@ class ColorMixer {
       var l = (max + min) / 510;
       var s = d / 255 / (1 - (2 * l - 1).abs());
       h += dh * k / 60;
-      s = (s * (1 + ds * k)).clamp(0.0, 1.0);
+      s = _unit(s * (1 + ds * k));
       final ct = dc * k;
       if (ct < 0) {
         l = 0.5 + (l - 0.5) * (1 + ct);
@@ -289,12 +315,12 @@ class ColorMixer {
             : 1 - (1 - l) / (ct * (2 * l - 1) + 1);
       }
       final br = dl * k;
-      final (r, g, b) = hueToRgb(h * 60 % 360);
+      final (r, g, b) = hueToRgb(h * 60);
       final chroma = s * (1 - (2 * l - 1).abs());
       int q(double v) {
         v = l + (v - 0.5) * chroma;
         v = br > 0 ? v + (1 - v) * br : v * (1 + br);
-        return (v.clamp(0.0, 1.0) * 255).round();
+        return unitToByte(v);
       }
 
       return (r: q(r), g: q(g), b: q(b), a: c.a);

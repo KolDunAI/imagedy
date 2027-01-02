@@ -136,7 +136,9 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
     Overlay.of(context).insert(entry);
   }
 
-  /// Follows the controller: in a dialog nothing else rebuilds it.
+  /// Follows the controller: in a dialog nothing else rebuilds it. Values
+  /// that are being dragged are followed by their own control alone: the rest
+  /// is hidden meanwhile.
   @override
   Widget build(BuildContext context) =>
       ListenableBuilder(listenable: c, builder: (context, _) => _body(context));
@@ -201,61 +203,90 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
 
   Widget _slider(
     String label,
-    double value,
+    double Function(AdjustmentSettings s) value,
     double min,
     double max,
     void Function(AdjustmentSettings s, double v) apply, {
     int decimals = 2,
-    Color? color,
-  }) => LabeledSlider(
-    label: label,
-    value: value,
-    min: min,
-    max: max,
-    editable: true,
-    activeColor: color,
-    format: (v) => decimals == 0 ? '${v.round()}' : v.toStringAsFixed(decimals),
-    onChanged: (v) => _edit((s) => apply(s, v)),
+    Color Function(double v)? color,
+  }) => _Following(
+    listenable: c.adjustValues,
+    value: () => value(layer.adjustment ?? AdjustmentSettings()),
+    builder: (v) => LabeledSlider(
+      label: label,
+      value: v,
+      min: min,
+      max: max,
+      editable: true,
+      activeColor: color?.call(v),
+      format: (v) =>
+          decimals == 0 ? '${v.round()}' : v.toStringAsFixed(decimals),
+      onChanged: (v) => _edit((s) => apply(s, v)),
+    ),
   );
 
   Widget _tone() {
-    final t = s.tone;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _slider('Exposure', t.exposure, -2, 2, (s, v) => s.tone.exposure = v),
+        _slider(
+          'Exposure',
+          (s) => s.tone.exposure,
+          -2,
+          2,
+          (s, v) => s.tone.exposure = v,
+        ),
         _slider(
           'Brightness',
-          t.brightness,
+          (s) => s.tone.brightness,
           -1,
           1,
           (s, v) => s.tone.brightness = v,
         ),
-        _slider('Contrast', t.contrast, -1, 1, (s, v) => s.tone.contrast = v),
+        _slider(
+          'Contrast',
+          (s) => s.tone.contrast,
+          -1,
+          1,
+          (s, v) => s.tone.contrast = v,
+        ),
         _slider(
           'Highlights',
-          t.highlights,
+          (s) => s.tone.highlights,
           -1,
           1,
           (s, v) => s.tone.highlights = v,
         ),
-        _slider('Shadows', t.shadows, -1, 1, (s, v) => s.tone.shadows = v),
+        _slider(
+          'Shadows',
+          (s) => s.tone.shadows,
+          -1,
+          1,
+          (s, v) => s.tone.shadows = v,
+        ),
         _slider(
           'Saturation',
-          t.saturation,
+          (s) => s.tone.saturation,
           0,
           2,
           (s, v) => s.tone.saturation = v,
         ),
-        _slider('Hue', t.hue, -180, 180, (s, v) => s.tone.hue = v, decimals: 0),
+        _slider(
+          'Hue',
+          (s) => s.tone.hue,
+          -180,
+          180,
+          (s, v) => s.tone.hue = v,
+          decimals: 0,
+        ),
         _slider(
           'Temperature',
-          t.temperature,
+          (s) => s.tone.temperature,
           -1,
           1,
           (s, v) => s.tone.temperature = v,
         ),
-        _slider('Tint', t.tint, -1, 1, (s, v) => s.tone.tint = v),
+        _slider('Tint', (s) => s.tone.tint, -1, 1, (s, v) => s.tone.tint = v),
       ],
     );
   }
@@ -302,30 +333,30 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
         ),
         _slider(
           'Hue',
-          v.hue,
+          (s) => s.colors[_band].hue,
           -180,
           180,
           (s, x) => s.colors[_band].hue = x,
           decimals: 0,
-          color: _hueColor((_band.hue + v.hue) % 360),
+          color: (v) => _hueColor((_band.hue + v) % 360),
         ),
         _slider(
           'Saturation',
-          v.saturation,
+          (s) => s.colors[_band].saturation,
           0,
           2,
           (s, x) => s.colors[_band].saturation = x,
         ),
         _slider(
           'Brightness',
-          v.brightness,
+          (s) => s.colors[_band].brightness,
           -1,
           1,
           (s, x) => s.colors[_band].brightness = x,
         ),
         _slider(
           'Contrast',
-          v.contrast,
+          (s) => s.colors[_band].contrast,
           -1,
           1,
           (s, x) => s.colors[_band].contrast = x,
@@ -377,23 +408,23 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
         ),
         _slider(
           'Hue',
-          v.hue,
+          (s) => s.grading[_range].hue,
           0,
           360,
           (s, x) => s.grading[_range].hue = x,
           decimals: 0,
-          color: _hueColor(v.hue % 360),
+          color: (v) => _hueColor(v % 360),
         ),
         _slider(
           'Saturation',
-          v.saturation,
+          (s) => s.grading[_range].saturation,
           0,
           1,
           (s, x) => s.grading[_range].saturation = x,
         ),
         _slider(
           'Brightness',
-          v.brightness,
+          (s) => s.grading[_range].brightness,
           -1,
           1,
           (s, x) => s.grading[_range].brightness = x,
@@ -434,20 +465,31 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
   );
 
   Widget _levels() {
-    final l = s.levels;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _slider('Input black', l.inBlack.toDouble(), 0, 250, (s, v) {
+        _slider('Input black', (s) => s.levels.inBlack.toDouble(), 0, 250, (
+          s,
+          v,
+        ) {
           s.levels.inBlack = v.round().clamp(0, 250);
           if (s.levels.inWhite <= s.levels.inBlack) {
             s.levels.inWhite = s.levels.inBlack + 1;
           }
         }, decimals: 0),
-        _slider('Input white', l.inWhite.toDouble(), 5, 255, (s, v) {
+        _slider('Input white', (s) => s.levels.inWhite.toDouble(), 5, 255, (
+          s,
+          v,
+        ) {
           s.levels.inWhite = v.round().clamp(s.levels.inBlack + 1, 255);
         }, decimals: 0),
-        _slider('Gamma', l.gamma, 0.1, 3, (s, v) => s.levels.gamma = v),
+        _slider(
+          'Gamma',
+          (s) => s.levels.gamma,
+          0.1,
+          3,
+          (s, v) => s.levels.gamma = v,
+        ),
       ],
     );
   }
@@ -495,6 +537,54 @@ class _AdjustmentPropertiesState extends State<AdjustmentProperties> {
       ],
     );
   }
+}
+
+/// Rebuilds [builder] when [value] has changed, not at every notification of
+/// [listenable].
+class _Following extends StatefulWidget {
+  const _Following({
+    required this.listenable,
+    required this.value,
+    required this.builder,
+  });
+
+  final Listenable listenable;
+  final double Function() value;
+  final Widget Function(double value) builder;
+
+  @override
+  State<_Following> createState() => _FollowingState();
+}
+
+class _FollowingState extends State<_Following> {
+  double _shown = 0;
+
+  void _check() {
+    if (widget.value() != _shown) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.listenable.addListener(_check);
+  }
+
+  @override
+  void didUpdateWidget(_Following old) {
+    super.didUpdateWidget(old);
+    if (old.listenable == widget.listenable) return;
+    old.listenable.removeListener(_check);
+    widget.listenable.addListener(_check);
+  }
+
+  @override
+  void dispose() {
+    widget.listenable.removeListener(_check);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_shown = widget.value());
 }
 
 /// One kind of correction: icon with its name below, so that all of them fit

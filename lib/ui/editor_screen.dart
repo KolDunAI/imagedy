@@ -1920,6 +1920,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       ListenableBuilder(
                         listenable: Listenable.merge([
                           c.view,
+                          c.adjustValues,
                           c,
                           _composite,
                           _previewRev,

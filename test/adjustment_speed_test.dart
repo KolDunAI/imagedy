@@ -230,6 +230,7 @@ void main() {
         adjusting: c.adjusting,
       );
       c.addListener(sync);
+      c.adjustValues.addListener(sync);
       feed.addListener(sync);
       Future<void> wait() =>
           Future<void>.delayed(const Duration(milliseconds: 700));

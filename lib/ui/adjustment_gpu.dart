@@ -72,25 +72,67 @@ class AdjustmentGpu {
     return gpu;
   }
 
+  static const _tableWidth = kTableCells * kTableCells;
+
+  /// Whether a small image can be uploaded at once: with Impeller only.
+  static bool instant = true;
+
   /// The picture with the settings that the layers of [doc] have now, or
   /// null when it has to be composited.
   Future<ui.Image?> render(PhotoDocument doc) async {
+    final wanted = _tables(doc);
+    if (wanted == null) return null;
     final tables = <AdjustStep, (ui.Image, double)>{};
+    for (final (s, bytes, opacity) in wanted) {
+      tables[s] = (await uploadRgba(bytes, _tableWidth, kTableCells), opacity);
+    }
+    return _paint(tables);
+  }
+
+  /// Like [render], ready in the same frame; null also when this is not
+  /// possible here ([instant] is false then).
+  ui.Image? renderNow(PhotoDocument doc) {
+    if (!instant) return null;
+    final wanted = _tables(doc);
+    if (wanted == null) return null;
+    final tables = <AdjustStep, (ui.Image, double)>{};
+    try {
+      for (final (s, bytes, opacity) in wanted) {
+        final image = ui.decodeImageFromPixelsSync(
+          bytes,
+          _tableWidth,
+          kTableCells,
+          ui.PixelFormat.rgba8888,
+        );
+        tables[s] = (image, opacity);
+      }
+    } catch (_) {
+      instant = false;
+      for (final t in tables.values) {
+        t.$1.dispose();
+      }
+      return null;
+    }
+    return _paint(tables);
+  }
+
+  /// Colour tables of the steps that change something, with the strength.
+  List<(RecolorStep, Uint8List, double)>? _tables(PhotoDocument doc) {
+    final out = <(RecolorStep, Uint8List, double)>[];
+    for (final s in _plan.steps) {
+      if (s is! RecolorStep) continue;
+      final l = doc.layerById(s.layer.id);
+      final a = l?.adjustment;
+      if (l == null || a == null || l.blend != BlendMode.normal) return null;
+      if (a.isIdentity || l.opacity <= 0) continue;
+      out.add((s, buildColorTable(a), l.opacity.clamp(0.0, 1.0)));
+    }
+    return out;
+  }
+
+  ui.Image _paint(Map<AdjustStep, (ui.Image, double)> tables) {
     final passes = <ui.Image>[];
     try {
-      final wanted = <(RecolorStep, Uint8List, double)>[];
-      for (final s in _plan.steps) {
-        if (s is! RecolorStep) continue;
-        final l = doc.layerById(s.layer.id);
-        final a = l?.adjustment;
-        if (l == null || a == null || l.blend != BlendMode.normal) return null;
-        if (a.isIdentity || l.opacity <= 0) continue;
-        wanted.add((s, buildColorTable(a), l.opacity.clamp(0.0, 1.0)));
-      }
-      for (final (s, bytes, opacity) in wanted) {
-        const n = kTableCells;
-        tables[s] = (await uploadRgba(bytes, n * n, n), opacity);
-      }
       var picture = _images[_plan]!;
       ui.Image draw(
         ui.Image base, {
