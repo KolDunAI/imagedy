@@ -156,9 +156,12 @@ class LayerDockState extends State<LayerDock> {
   }
 
   static Future<ui.Image?> _makeThumb(img.Image src) async {
-    final small = src.width > 96 || src.height > 96
-        ? img.copyResize(src, width: 96, height: 96, maintainAspect: true)
-        : src;
+    // one side only: with both, copyResize pads the picture to a square
+    final small = math.max(src.width, src.height) <= 96
+        ? src
+        : src.width >= src.height
+        ? img.copyResize(src, width: 96)
+        : img.copyResize(src, height: 96);
     final rgba = small.convert(numChannels: 4);
     final bytes = rgba.getBytes(order: img.ChannelOrder.rgba);
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
@@ -175,13 +178,9 @@ class LayerDockState extends State<LayerDock> {
 
   /// Thumbnail box with the document's aspect ratio.
   Size get _thumbSize {
-    final a = c.doc.width / math.max(1, c.doc.height);
-    var w = 40.0, h = 40 / a;
-    if (h > 60) {
-      h = 60;
-      w = 60 * a;
-    }
-    return Size(w.clamp(20, 40), h.clamp(22, 60));
+    final w = math.max(1, c.doc.width), h = math.max(1, c.doc.height);
+    final k = math.min(40 / w, 60 / h);
+    return Size(math.max(w * k, 6), math.max(h * k, 6));
   }
 
   // ---------------------------------------------------------------------
@@ -358,9 +357,11 @@ class LayerDockState extends State<LayerDock> {
     final w = LayerDock.base + widget.grow * t;
     final isOpen = l.id == openId;
     final renaming = isOpen && _renaming == l.id;
-    final tall = math.max(s.height + 8, 48.0);
+    // a very wide picture still leaves a row that a finger can hit
+    final low = math.max(s.height + 8, 30.0);
+    final tall = math.max(low, 48.0);
     // the commands need some height too
-    final h = isOpen ? tall : ui.lerpDouble(s.height + 8, tall, t)!;
+    final h = isOpen ? tall : ui.lerpDouble(low, tall, t)!;
     final showName = w >= 120;
     final showMask = l.mask != null && w >= 100;
     final showEye = w >= 170;

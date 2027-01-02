@@ -2,11 +2,13 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glass_ui/glass_ui.dart' show GlassButton, LiquidSurface;
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:multiedy/main.dart';
 import 'package:multiedy/model/document.dart';
 import 'package:multiedy/state/editor_controller.dart';
 import 'package:multiedy/ui/color_swatches.dart';
+import 'package:multiedy/ui/layer_dock.dart' show ThumbPainter;
 import 'package:multiedy/ui/layer_dock.dart';
 
 Future<EditorController> _boot(WidgetTester tester, Size size) async {
@@ -26,6 +28,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 Finder _tile(PhotoLayer l) => find.byKey(ValueKey('layerTile.${l.id}'));
 Finder _name(PhotoLayer l) => find.byKey(ValueKey('layerName.${l.id}'));
+
 /// A button of the layer dock: the tools panel has some of the same commands.
 Finder _tip(String s) => find.descendant(
   of: find.byType(LayerDock),
@@ -156,6 +159,44 @@ void main() {
       expect(b.left, greaterThan(panel.left));
       expect(b.right, lessThan(panel.right));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (w, h) in [(300, 100), (160, 90), (100, 100), (90, 160)]) {
+    testWidgets('thumbnail of a $w x $h picture: same shape, no margins', (
+      tester,
+    ) async {
+      final c = await _boot(tester, const Size(1400, 900));
+      c.doc = PhotoDocument.blank(w * 4, h * 4);
+      final l = c.doc.layers.single;
+      c.activeLayerId = l.id;
+      img.fill(l.image, color: img.ColorRgba8(255, 0, 0, 255));
+      l.version++;
+      c.notifyLayerPropertyChanged();
+      await tester.pump();
+      final thumb = find.descendant(
+        of: _tile(l),
+        matching: find.byWidgetPredicate(
+          (x) => x is CustomPaint && x.painter is ThumbPainter,
+        ),
+      );
+      ThumbPainter painter() =>
+          tester.widget<CustomPaint>(thumb).painter! as ThumbPainter;
+      await tester.runAsync(() async {
+        for (var i = 0; i < 50 && painter().image == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+      });
+      final size = tester.getSize(thumb);
+      expect(size.width / size.height, closeTo(w / h, 0.05));
+      final image = painter().image!;
+      expect(image.width / image.height, closeTo(w / h, 0.05));
+      final data = await tester.runAsync(image.toByteData);
+      final rgba = data!.buffer.asUint8List();
+      for (var i = 3; i < rgba.length; i += 4) {
+        if (rgba[i] != 255) fail('empty margin at pixel ${i ~/ 4}');
+      }
     });
   }
 
