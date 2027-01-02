@@ -38,6 +38,7 @@ import '../io/save_file.dart';
 import 'ai_fill_overlay.dart';
 import 'color_swatches.dart';
 import 'composite_feed.dart';
+import 'checkerboard.dart';
 import 'controls.dart';
 import 'layer_dock.dart';
 import 'layer_style_dialog.dart';
@@ -119,7 +120,10 @@ class _EditorScreenState extends State<EditorScreen> {
   final CompositeFeed<_Overlay> _composite = CompositeFeed();
   Future<ui.Image?>? _selectionFuture;
   int _selectionVer = -1;
-  List<Offset> _antEdges = const [];
+
+  /// Points of the selection outline lit in each phase (x, y, x, y…).
+  List<Float32List> _antDots = _noAnts;
+  static final _noAnts = [Float32List(0), Float32List(0)];
 
   // Pointer / gesture state
   final Map<int, Offset> _pointerLocals = {};
@@ -246,7 +250,10 @@ class _EditorScreenState extends State<EditorScreen> {
       onResume: AppControl.instance.resumeAgent,
     );
     _antsTimer = Timer.periodic(const Duration(milliseconds: 450), (_) {
-      _antsPhase.value = 1 - _antsPhase.value;
+      // without an outline there is nothing to animate: no frames at rest
+      if (_antDots[0].isNotEmpty || _antDots[1].isNotEmpty) {
+        _antsPhase.value = 1 - _antsPhase.value;
+      }
     });
   }
 
@@ -1858,7 +1865,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                   gradientEnd: _gesture == _Gesture.gradient
                                       ? _gestureCurrent
                                       : null,
-                                  antEdges: _antEdges,
+                                  antDots: _antDots,
                                   antsPhase: _antsPhase.value,
                                   cursorDoc: _cursorDoc,
                                   showBrushCursor:
@@ -2089,7 +2096,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<ui.Image?> _makeSelectionImage() async {
     final sel = c.selection;
     // Marching-ants edge points (recomputed with the mask).
-    final edges = <Offset>[];
+    final dots = [<double>[], <double>[]];
     if (sel != null) {
       for (var y = 0; y < sel.height; y++) {
         for (var x = 0; x < sel.width; x++) {
@@ -2098,12 +2105,15 @@ class _EditorScreenState extends State<EditorScreen> {
               sel.alphaAt(x - 1, y) == 0 ||
               sel.alphaAt(x, y + 1) == 0 ||
               sel.alphaAt(x, y - 1) == 0) {
-            edges.add(Offset(x.toDouble(), y.toDouble()));
+            // dashes of 3 along the diagonals, swapped by the phase
+            dots[(x + y) % 6 < 3 ? 0 : 1]
+              ..add(x.toDouble())
+              ..add(y.toDouble());
           }
         }
       }
     }
-    _antEdges = edges;
+    _antDots = [for (final d in dots) Float32List.fromList(d)];
     if (sel == null || sel.isEmpty) return null;
     final overlay = img.Image(
       width: sel.width,
@@ -3586,7 +3596,7 @@ class _CanvasPainter extends CustomPainter {
     required this.ellipsePreview,
     required this.gradientStart,
     required this.gradientEnd,
-    required this.antEdges,
+    required this.antDots,
     required this.antsPhase,
     required this.cursorDoc,
     required this.showBrushCursor,
@@ -3636,7 +3646,7 @@ class _CanvasPainter extends CustomPainter {
   final bool ellipsePreview;
   final Offset? gradientStart;
   final Offset? gradientEnd;
-  final List<Offset> antEdges;
+  final List<Float32List> antDots;
   final int antsPhase;
   final Offset? cursorDoc;
   final bool showBrushCursor;
@@ -3787,19 +3797,13 @@ class _CanvasPainter extends CustomPainter {
     canvas.clipRect(docRect);
 
     // Checkerboard (transparency).
-    const cell = 16.0;
-    final lightPaint = Paint()..color = checkerLight;
-    final darkPaint = Paint()..color = checkerDark;
-    final cols = (docWidth / cell).ceil();
-    final rows = (docHeight / cell).ceil();
-    for (var r = 0; r < rows; r++) {
-      for (var col = 0; col < cols; col++) {
-        canvas.drawRect(
-          Rect.fromLTWH(col * cell, r * cell, cell, cell),
-          (col + r).isEven ? lightPaint : darkPaint,
-        );
-      }
-    }
+    paintCheckerboard(
+      canvas,
+      docRect,
+      cell: 16,
+      light: checkerLight,
+      dark: checkerDark,
+    );
 
     final comp = composite;
     if (comp != null) {
@@ -3836,18 +3840,20 @@ class _CanvasPainter extends CustomPainter {
     }
 
     // Marching ants.
-    if (antEdges.isNotEmpty) {
-      final antPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
-        ..style = PaintingStyle.fill;
-      final dash = 3;
+    final ants = antDots[antsPhase];
+    if (ants.isNotEmpty) {
       final sz = math.max(1.0, 1.6 / scale);
-      for (final p in antEdges) {
-        final k = (p.dx + p.dy).toInt() + antsPhase * dash;
-        if (k % (dash * 2) < dash) {
-          canvas.drawRect(Rect.fromLTWH(p.dx, p.dy, sz, sz), antPaint);
-        }
-      }
+      canvas.save();
+      canvas.translate(sz / 2, sz / 2);
+      canvas.drawRawPoints(
+        ui.PointMode.points,
+        ants,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.9)
+          ..strokeWidth = sz
+          ..strokeCap = StrokeCap.square,
+      );
+      canvas.restore();
     }
 
     // In-progress stroke preview.
